@@ -29,7 +29,9 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.Image;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -89,6 +91,7 @@ public class MidtransPaymentDialog extends JDialog {
     private final JLabel lblQr = new JLabel();
     private final JPanel qrBox = new JPanel(new BorderLayout(0, 8));
     private boolean qrDibuat = false;
+    private String qrImageUrl = null;
 
     private final UiKit.SoftButton btnWeb = new UiKit.SoftButton("Buka Halaman Pembayaran Midtrans", UiKit.Variant.PRIMARY);
     private final UiKit.SoftButton btnCek = new UiKit.SoftButton("Cek Status Pembayaran", UiKit.Variant.GHOST);
@@ -188,6 +191,17 @@ public class MidtransPaymentDialog extends JDialog {
         qrCenter.setOpaque(false);
         qrCenter.add(lblQr);
         qrBox.add(qrCenter, BorderLayout.CENTER);
+        JPanel qrActions = new JPanel(new FlowLayout(FlowLayout.CENTER, 6, 0));
+        qrActions.setOpaque(false);
+        UiKit.SoftButton btnSalinUrl = new UiKit.SoftButton("Salin URL QR", UiKit.Variant.GHOST);
+        btnSalinUrl.setToolTipText("Salin alamat gambar QR dari Midtrans - ditempel di Simulator QRIS Sandbox untuk menyelesaikan pembayaran uji coba");
+        btnSalinUrl.addActionListener(e -> salinUrlQr());
+        qrActions.add(btnSalinUrl);
+        UiKit.SoftButton btnSimulator = new UiKit.SoftButton("Buka Simulator QRIS (Sandbox)", UiKit.Variant.GHOST);
+        btnSimulator.setToolTipText("Buka simulator resmi Midtrans untuk membayar QRIS Sandbox (QR Sandbox tidak bisa dibayar e-wallet asli)");
+        btnSimulator.addActionListener(e -> bukaBrowser("https://simulator.sandbox.midtrans.com/v2/qris/index"));
+        qrActions.add(btnSimulator);
+        qrBox.add(qrActions, BorderLayout.SOUTH);
         qrBox.setVisible(false);
         body.add(qrBox);
         body.add(Box.createVerticalStrut(12));
@@ -274,6 +288,7 @@ public class MidtransPaymentDialog extends JDialog {
             lastRedirectUrl = null;
             snapMethodCode = null;
             qrDibuat = false;
+            qrImageUrl = null;
             qrBox.setVisible(false);
             lblQr.setIcon(null);
             if (getHeight() > 440) {
@@ -333,9 +348,10 @@ public class MidtransPaymentDialog extends JDialog {
                     BufferedImage img = get();
                     lblQr.setIcon(new ImageIcon(img.getScaledInstance(240, 240, Image.SCALE_SMOOTH)));
                     qrDibuat = true;
+                    qrImageUrl = charge.getQrImageUrl();
                     snapMethodCode = "qris";
                     qrBox.setVisible(true);
-                    setSize(620, 730);
+                    setSize(620, 775);
                     setLocationRelativeTo(getOwner());
                     btnCek.setEnabled(true);
                     lblStatus.setText("QR tampil. Minta pelanggan scan - status dicek otomatis tiap 5 detik.");
@@ -349,6 +365,15 @@ public class MidtransPaymentDialog extends JDialog {
                 }
             }
         }.execute();
+    }
+
+    private void salinUrlQr() {
+        if (qrImageUrl == null || qrImageUrl.isEmpty()) {
+            return;
+        }
+        Toolkit.getDefaultToolkit().getSystemClipboard()
+                .setContents(new StringSelection(qrImageUrl), null);
+        lblStatus.setText("URL QR tersalin. Buka Simulator QRIS, tempel di kolom 'QR Code Image Url', lalu klik Scan QR dan selesaikan pembayaran di sana.");
     }
 
     private void bukaHalamanMidtransWeb() {
