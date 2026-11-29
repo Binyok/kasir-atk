@@ -152,7 +152,7 @@ public class MidtransPaymentDialog extends JDialog {
         lblTagihan.setForeground(Theme.INK);
         lblTagihan.setAlignmentX(Component.LEFT_ALIGNMENT);
         body.add(lblTagihan);
-        body.add(Box.createVerticalStrut(14));
+        body.add(Box.createVerticalStrut(10));
 
         JLabel lblPilih = new JLabel("Pilih Metode Pembayaran (QRIS / VA / E-Wallet):");
         lblPilih.setFont(Theme.text(Font.BOLD, 12));
@@ -167,7 +167,7 @@ public class MidtransPaymentDialog extends JDialog {
         cmbMetode.setPreferredSize(new Dimension(0, 38));
         cmbMetode.addActionListener(e -> updateInstruksiMetode());
         body.add(cmbMetode);
-        body.add(Box.createVerticalStrut(12));
+        body.add(Box.createVerticalStrut(8));
 
         UiKit.SurfacePanel infoBox = new UiKit.SurfacePanel(new BorderLayout(12, 0));
         infoBox.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
@@ -177,7 +177,7 @@ public class MidtransPaymentDialog extends JDialog {
         lblInstruksi.setForeground(Theme.INK);
         infoBox.add(lblInstruksi, BorderLayout.CENTER);
         body.add(infoBox);
-        body.add(Box.createVerticalStrut(12));
+        body.add(Box.createVerticalStrut(8));
 
         qrBox.setOpaque(false);
         qrBox.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -186,7 +186,7 @@ public class MidtransPaymentDialog extends JDialog {
         lblQrTitle.setForeground(Theme.INK);
         qrBox.add(lblQrTitle, BorderLayout.NORTH);
         lblQr.setHorizontalAlignment(JLabel.CENTER);
-        lblQr.setPreferredSize(new Dimension(240, 240));
+        lblQr.setPreferredSize(new Dimension(200, 200));
         JPanel qrCenter = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
         qrCenter.setOpaque(false);
         qrCenter.add(lblQr);
@@ -204,7 +204,7 @@ public class MidtransPaymentDialog extends JDialog {
         qrBox.add(qrActions, BorderLayout.SOUTH);
         qrBox.setVisible(false);
         body.add(qrBox);
-        body.add(Box.createVerticalStrut(12));
+        body.add(Box.createVerticalStrut(8));
 
         boolean configured = midtransService.isConfigured() && !midtransService.isSimulation();
         JLabel lblMode = new JLabel(midtransService.isSimulation()
@@ -216,7 +216,7 @@ public class MidtransPaymentDialog extends JDialog {
         lblMode.setForeground(configured ? Theme.INK : Theme.ACCENT);
         lblMode.setAlignmentX(Component.LEFT_ALIGNMENT);
         body.add(lblMode);
-        body.add(Box.createVerticalStrut(10));
+        body.add(Box.createVerticalStrut(8));
 
         lblStatus.setFont(Theme.text(Font.BOLD, 12));
         lblStatus.setForeground(Theme.MUTED);
@@ -346,12 +346,14 @@ public class MidtransPaymentDialog extends JDialog {
                 btnWeb.setEnabled(true);
                 try {
                     BufferedImage img = get();
-                    lblQr.setIcon(new ImageIcon(img.getScaledInstance(240, 240, Image.SCALE_SMOOTH)));
+                    lblQr.setIcon(new ImageIcon(img.getScaledInstance(200, 200, Image.SCALE_SMOOTH)));
                     qrDibuat = true;
                     qrImageUrl = charge.getQrImageUrl();
                     snapMethodCode = "qris";
                     qrBox.setVisible(true);
-                    setSize(620, 775);
+                    int maxH = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                            .getMaximumWindowBounds().height;
+                    setSize(620, Math.min(690, maxH));
                     setLocationRelativeTo(getOwner());
                     btnCek.setEnabled(true);
                     lblStatus.setText("QR tampil. Minta pelanggan scan - status dicek otomatis tiap 5 detik.");
@@ -484,7 +486,9 @@ public class MidtransPaymentDialog extends JDialog {
                         Dialogs.info(MidtransPaymentDialog.this, "Pembayaran Midtrans sukses dan terverifikasi oleh server Midtrans!");
                         dispose();
                     } else if (status.isPending()) {
-                        lblStatus.setText("Menunggu pembayaran (pending)... Selesaikan di halaman Midtrans, status dicek otomatis.");
+                        lblStatus.setText("qris".equals(snapMethodCode)
+                                ? "Menunggu pembayaran (pending)... Selesaikan lewat QR di atas (Sandbox: via Simulator QRIS), status dicek otomatis."
+                                : "Menunggu pembayaran (pending)... Selesaikan di halaman Midtrans, status dicek otomatis.");
                     } else if (status.isFailed()) {
                         stopPolling();
                         lblStatus.setText("Pembayaran " + status.getTransactionStatus() + " - belum lunas, transaksi tidak disimpan sebagai lunas.");
