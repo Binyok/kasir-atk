@@ -219,6 +219,124 @@ public class MidtransService {
         return new SnapResponse(token, redirectUrl);
     }
 
+    public static final class QrisChargeResponse {
+        private final String qrImageUrl;
+        private final String qrString;
+        private final String transactionStatus;
+
+        public QrisChargeResponse(String qrImageUrl, String qrString, String transactionStatus) {
+            this.qrImageUrl = qrImageUrl == null ? "" : qrImageUrl;
+            this.qrString = qrString == null ? "" : qrString;
+            this.transactionStatus = transactionStatus == null ? "" : transactionStatus;
+        }
+
+        public String getQrImageUrl() {
+            return qrImageUrl;
+        }
+
+        public String getQrString() {
+            return qrString;
+        }
+
+        public String getTransactionStatus() {
+            return transactionStatus;
+        }
+    }
+
+    /**
+     * Charge QRIS langsung lewat Core API (bukan Snap) supaya gambar QR-nya
+     * bisa ditampilkan di dalam aplikasi. Midtrans mengembalikan URL gambar
+     * QR resmi (action "generate-qr-code") dan qr_string; QR diterbitkan
+     * Midtrans, bukan dibuat lokal.
+     */
+    public QrisChargeResponse createQrisCharge(String orderId, BigDecimal amount, String customerName) throws Exception {
+        if (!isConfigured()) {
+            throw new Exception("Server Key Midtrans belum diisi atau masih placeholder. Isi Server Key Sandbox di menu Pengaturan terlebih dahulu.");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new Exception("Nominal transaksi tidak valid untuk Midtrans.");
+        }
+        String url = getCoreApiUrl() + "/charge";
+        long grossAmount = amount.longValue();
+
+        StringBuilder json = new StringBuilder();
+        json.append("{");
+        json.append("\"payment_type\":\"qris\",");
+        json.append("\"transaction_details\":{");
+        json.append("\"order_id\":\"").append(escapeJson(orderId)).append("\",");
+        json.append("\"gross_amount\":").append(grossAmount);
+        json.append("},");
+        json.append("\"qris\":{\"acquirer\":\"gopay\"}");
+        if (customerName != null && !customerName.isBlank()) {
+            json.append(",\"customer_details\":{\"first_name\":\"").append(escapeJson(customerName)).append("\"}");
+        }
+        json.append("}");
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("Authorization", authHeader())
+                .POST(HttpRequest.BodyPublishers.ofString(json.toString()))
+                .build();
+
+        HttpResponse<String> response;
+        try {
+            response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (IOException e) {
+            throw offline("Membuat QRIS", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new Exception("Membuat QRIS dibatalkan.", e);
+        }
+        if (response.statusCode() == 401) {
+            throw new Exception("Server Key Midtrans tidak valid (HTTP 401). Periksa Server Key Sandbox di menu Pengaturan — pastikan key dari dashboard SANDBOX (awalan SB-Mid-server-) dan Environment di Pengaturan juga Sandbox.");
+        }
+        return parseQrisResponse(response.body());
+    }
+
+    static QrisChargeResponse parseQrisResponse(String body) throws Exception {
+        String statusCode = extractJsonVal(body, "status_code");
+        if (!"201".equals(statusCode)) {
+            String err = extractJsonVal(body, "error_messages");
+            if (err.isEmpty()) {
+                err = extractJsonVal(body, "validation_messages");
+            }
+            if (err.isEmpty()) {
+                err = extractJsonVal(body, "status_message");
+            }
+            if (err.isEmpty()) {
+                err = body;
+            }
+            throw new Exception("Midtrans menolak pembayaran QRIS (status " + statusCode + "): " + err);
+        }
+        String qrImageUrl = extractActionUrl(body, "generate-qr-code");
+        String qrString = extractJsonVal(body, "qr_string");
+        if (qrImageUrl.isEmpty() && qrString.isEmpty()) {
+            throw new Exception("Respon Midtrans tidak memuat QR: " + body);
+        }
+        return new QrisChargeResponse(qrImageUrl, qrString, extractJsonVal(body, "transaction_status"));
+    }
+
+    private static String extractActionUrl(String json, String actionName) {
+        if (json == null) return "";
+        int idx = json.indexOf("\"" + actionName + "\"");
+        if (idx < 0) return "";
+        int urlKey = json.indexOf("\"url\"", idx);
+        if (urlKey < 0) return "";
+        int colon = json.indexOf(":", urlKey);
+        if (colon < 0) return "";
+        int start = colon + 1;
+        while (start < json.length() && Character.isWhitespace(json.charAt(start))) {
+            start++;
+        }
+        if (start >= json.length() || json.charAt(start) != '"') return "";
+        int end = json.indexOf('"', start + 1);
+        if (end <= start) return "";
+        return json.substring(start + 1, end).replace("\\/", "/");
+    }
+
     public StatusResponse checkStatus(String orderId) throws Exception {
         String encodedOrderId = URLEncoder.encode(orderId, StandardCharsets.UTF_8).replace("+", "%20");
         String url = getCoreApiUrl() + "/" + encodedOrderId + "/status";
@@ -290,7 +408,7 @@ public class MidtransService {
         return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ");
     }
 
-    private String extractJsonVal(String json, String key) {
+    private static String extractJsonVal(String json, String key) {
         if (json == null) return "";
         String pattern = "\"" + key + "\"";
         int idx = json.indexOf(pattern);

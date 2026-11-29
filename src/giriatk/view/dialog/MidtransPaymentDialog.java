@@ -1,6 +1,7 @@
 package giriatk.view.dialog;
 
 import giriatk.service.MidtransService;
+import giriatk.service.MidtransService.QrisChargeResponse;
 import giriatk.service.MidtransService.SnapResponse;
 import giriatk.service.MidtransService.StatusResponse;
 import giriatk.util.Dialogs;
@@ -8,9 +9,11 @@ import giriatk.util.Fmt;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
 
+import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.ImageIcon;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -25,22 +28,25 @@ import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Image;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.image.BufferedImage;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.URL;
 
 /**
  * Dialog pembayaran Midtrans (Snap).
  *
  * Alur yang benar:
  * 1. Kasir memilih channel (QRIS / VA / e-wallet / semua metode).
- * 2. Aplikasi membuat SATU transaksi Snap ke server Midtrans (butuh internet
- *    dan Server Key Sandbox/Production yang valid di menu Pengaturan).
- * 3. Halaman pembayaran Midtrans dibuka di browser - QR / nomor VA yang asli
- *    diterbitkan Midtrans di halaman itu, BUKAN digambar/dibuat lokal.
- * 4. Aplikasi mengecek status ke Midtrans secara berkala di background thread.
+ * 2. QRIS: aplikasi charge langsung lewat Core API Midtrans dan gambar QR
+ *    resmi dari Midtrans ditampilkan DI DALAM dialog ini (bukan digambar
+ *    lokal). Metode lain: aplikasi membuat transaksi Snap dan halaman
+ *    pembayaran Midtrans dibuka di browser; nomor VA asli terbit di sana.
+ * 3. Aplikasi mengecek status ke Midtrans secara berkala di background thread.
  *    Transaksi hanya dianggap LUNAS bila Midtrans menjawab settlement/capture.
  *
  * Mode simulasi hanya tersedia bila Server Key BELUM dikonfigurasi, dan
@@ -65,7 +71,7 @@ public class MidtransPaymentDialog extends JDialog {
     }
 
     private final MetodePilihan[] daftarMetode = new MetodePilihan[]{
-        new MetodePilihan("QRIS (semua e-wallet / m-Banking)", "qris", "QR asli akan diterbitkan Midtrans di halaman pembayaran. Scan dengan e-wallet / m-Banking apa pun."),
+        new MetodePilihan("QRIS (semua e-wallet / m-Banking)", "qris", "QR asli diterbitkan Midtrans dan ditampilkan langsung di dialog ini. Scan dengan e-wallet / m-Banking apa pun."),
         new MetodePilihan("BCA Virtual Account", "bca_va", "Nomor VA asli akan diterbitkan Midtrans di halaman pembayaran setelah halaman dibuka."),
         new MetodePilihan("BRI Virtual Account (BRIVA)", "bri_va", "Nomor BRIVA asli akan diterbitkan Midtrans di halaman pembayaran setelah halaman dibuka."),
         new MetodePilihan("BNI Virtual Account", "bni_va", "Nomor VA BNI asli akan diterbitkan Midtrans di halaman pembayaran setelah halaman dibuka."),
@@ -80,6 +86,9 @@ public class MidtransPaymentDialog extends JDialog {
     private final JLabel lblStatus = new JLabel("Belum membuka halaman pembayaran Midtrans.");
     private String lastRedirectUrl = null;
     private String snapMethodCode = null;
+    private final JLabel lblQr = new JLabel();
+    private final JPanel qrBox = new JPanel(new BorderLayout(0, 8));
+    private boolean qrDibuat = false;
 
     private final UiKit.SoftButton btnWeb = new UiKit.SoftButton("Buka Halaman Pembayaran Midtrans", UiKit.Variant.PRIMARY);
     private final UiKit.SoftButton btnCek = new UiKit.SoftButton("Cek Status Pembayaran", UiKit.Variant.GHOST);
@@ -167,11 +176,27 @@ public class MidtransPaymentDialog extends JDialog {
         body.add(infoBox);
         body.add(Box.createVerticalStrut(12));
 
+        qrBox.setOpaque(false);
+        qrBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+        JLabel lblQrTitle = new JLabel("Scan QRIS ini untuk membayar:", JLabel.CENTER);
+        lblQrTitle.setFont(Theme.text(Font.BOLD, 12));
+        lblQrTitle.setForeground(Theme.INK);
+        qrBox.add(lblQrTitle, BorderLayout.NORTH);
+        lblQr.setHorizontalAlignment(JLabel.CENTER);
+        lblQr.setPreferredSize(new Dimension(240, 240));
+        JPanel qrCenter = new JPanel(new FlowLayout(FlowLayout.CENTER, 0, 0));
+        qrCenter.setOpaque(false);
+        qrCenter.add(lblQr);
+        qrBox.add(qrCenter, BorderLayout.CENTER);
+        qrBox.setVisible(false);
+        body.add(qrBox);
+        body.add(Box.createVerticalStrut(12));
+
         boolean configured = midtransService.isConfigured() && !midtransService.isSimulation();
         JLabel lblMode = new JLabel(midtransService.isSimulation()
                 ? "<html>Mode: <b>SIMULASI</b> - pembayaran offline tanpa koneksi Midtrans.</html>"
                 : configured
-                ? "<html>Mode: <b>MIDTRANS ASLI</b> (" + (midtransService.isProduction() ? "Production" : "Sandbox") + ") - butuh koneksi internet. QR / nomor VA asli ada di halaman Midtrans, bukan di dialog ini.</html>"
+                ? "<html>Mode: <b>MIDTRANS ASLI</b> (" + (midtransService.isProduction() ? "Production" : "Sandbox") + ") - butuh koneksi internet. QRIS tampil langsung di dialog ini; VA / e-wallet lewat halaman Midtrans.</html>"
                 : "<html>Mode: <b>SIMULASI</b> - Server Key Midtrans belum diisi di menu Pengaturan, jadi pembayaran asli belum bisa dipakai. Transaksi simulasi akan ditandai SIMULASI di riwayat.</html>");
         lblMode.setFont(Theme.text(Font.PLAIN, 12));
         lblMode.setForeground(configured ? Theme.INK : Theme.ACCENT);
@@ -193,7 +218,7 @@ public class MidtransPaymentDialog extends JDialog {
         btnWeb.setToolTipText("Buat transaksi Snap ke Midtrans lalu buka halaman pembayarannya di browser");
         btnWeb.setEnabled(configured);
         btnWeb.setVisible(!midtransService.isSimulation());
-        btnWeb.addActionListener(e -> bukaHalamanMidtransWeb());
+        btnWeb.addActionListener(e -> prosesPembayaran());
         actions.add(btnWeb);
 
         btnCek.setToolTipText("Tanya status terbaru transaksi ini langsung ke server Midtrans");
@@ -244,13 +269,86 @@ public class MidtransPaymentDialog extends JDialog {
         MetodePilihan m = (MetodePilihan) cmbMetode.getSelectedItem();
         if (m == null) return;
         lblInstruksi.setText("<html>" + m.instruksi + "</html>");
+        btnWeb.setText("qris".equals(m.code) ? "Tampilkan QR Pembayaran" : "Buka Halaman Pembayaran Midtrans");
         if (snapMethodCode != null && !snapMethodCode.equals(m.code)) {
             lastRedirectUrl = null;
             snapMethodCode = null;
+            qrDibuat = false;
+            qrBox.setVisible(false);
+            lblQr.setIcon(null);
+            if (getHeight() > 440) {
+                setSize(620, 440);
+                setLocationRelativeTo(getOwner());
+            }
             btnCek.setEnabled(false);
             stopPolling();
-            lblStatus.setText("Metode diganti - klik 'Buka Halaman Pembayaran Midtrans' lagi untuk metode baru.");
+            lblStatus.setText("Metode diganti - klik tombol pembayaran lagi untuk metode baru.");
         }
+    }
+
+    private void prosesPembayaran() {
+        MetodePilihan m = (MetodePilihan) cmbMetode.getSelectedItem();
+        String code = m == null ? "AUTO" : m.code;
+        if ("qris".equals(code)) {
+            tampilkanQrQris();
+        } else {
+            bukaHalamanMidtransWeb();
+        }
+    }
+
+    private void tampilkanQrQris() {
+        if (!midtransService.isConfigured()) {
+            Dialogs.peringatan(this, "Server Key Midtrans belum dikonfigurasi di menu Pengaturan.\n"
+                    + "Isi Server Key + Client Key Sandbox dari dashboard.sandbox.midtrans.com > Settings > Access Keys,\n"
+                    + "atau gunakan Mode Simulasi (hasilnya ditandai SIMULASI).");
+            return;
+        }
+        if (qrDibuat) {
+            lblStatus.setText("QR untuk order ini sudah dibuat dan tampil di atas. Setelah pelanggan membayar, klik 'Cek Status Pembayaran'.");
+            return;
+        }
+        btnWeb.setEnabled(false);
+        lblStatus.setText("Meminta QR ke Midtrans (butuh internet)...");
+
+        new SwingWorker<BufferedImage, Void>() {
+            private QrisChargeResponse charge;
+
+            @Override
+            protected BufferedImage doInBackground() throws Exception {
+                charge = midtransService.createQrisCharge(orderId, amount, customerName);
+                if (charge.getQrImageUrl().isEmpty()) {
+                    throw new Exception("Midtrans tidak mengembalikan alamat gambar QR.");
+                }
+                BufferedImage img = ImageIO.read(new URL(charge.getQrImageUrl()));
+                if (img == null) {
+                    throw new Exception("Gambar QR dari Midtrans gagal dimuat.");
+                }
+                return img;
+            }
+
+            @Override
+            protected void done() {
+                btnWeb.setEnabled(true);
+                try {
+                    BufferedImage img = get();
+                    lblQr.setIcon(new ImageIcon(img.getScaledInstance(240, 240, Image.SCALE_SMOOTH)));
+                    qrDibuat = true;
+                    snapMethodCode = "qris";
+                    qrBox.setVisible(true);
+                    setSize(620, 730);
+                    setLocationRelativeTo(getOwner());
+                    btnCek.setEnabled(true);
+                    lblStatus.setText("QR tampil. Minta pelanggan scan - status dicek otomatis tiap 5 detik.");
+                    startPolling();
+                } catch (Exception ex) {
+                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                    lblStatus.setText("Gagal membuat QR QRIS.");
+                    Dialogs.peringatan(MidtransPaymentDialog.this,
+                            "Tidak dapat menampilkan QR QRIS:\n" + cause.getMessage()
+                            + "\n\nCadangan: pilih metode 'Semua Metode' untuk membayar lewat halaman Midtrans.");
+                }
+            }
+        }.execute();
     }
 
     private void bukaHalamanMidtransWeb() {
