@@ -159,7 +159,7 @@ public class AntrianPanel extends BasePanel {
         table.getColumnModel().getColumn(2).setCellRenderer(new RendererBaris(SwingConstants.CENTER, false));
         table.getColumnModel().getColumn(3).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
         table.getColumnModel().getColumn(4).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
-        table.getColumnModel().getColumn(KOLOM_STATUS).setCellRenderer(new UiKit.BadgeRenderer());
+        table.getColumnModel().getColumn(KOLOM_STATUS).setCellRenderer(new RendererStatus());
         pasangRendererAksi(KOLOM_UBAH, Icons.Name.EDIT, Theme.INK_SOFT);
         pasangRendererAksi(KOLOM_HAPUS, Icons.Name.TRASH, Theme.DANGER);
 
@@ -381,10 +381,31 @@ public class AntrianPanel extends BasePanel {
             a.getJumlah(),
             a.getDeskripsi() == null ? "-" : a.getDeskripsi(),
             Fmt.tanggalWaktu(a.getWaktuMasuk()),
-            a.getStatus(),
+            anakGrup ? "" : a.getStatus(),
             "",
             ""
         });
+    }
+
+    /**
+     * Badge status hanya untuk baris induk grup dan transaksi tunggal.
+     * Baris anak grup TIDAK menampilkan status per item — status diatur
+     * dan ditampilkan di level transaksinya (baris induk).
+     */
+    private class RendererStatus extends DefaultTableCellRenderer {
+        private final UiKit.BadgeRenderer badge = new UiKit.BadgeRenderer();
+        private final JLabel kosong = new JLabel("");
+
+        @Override
+        public Component getTableCellRendererComponent(javax.swing.JTable table, Object value,
+                boolean isSelected, boolean hasFocus, int row, int column) {
+            int modelRow = row < 0 ? -1 : table.convertRowIndexToModel(row);
+            if (modelRow >= 0 && modelRow < baris.size()
+                    && !baris.get(modelRow).header() && baris.get(modelRow).grup.multi()) {
+                return kosong;
+            }
+            return badge.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+        }
     }
 
     private String namaTampil(String nama) {
@@ -545,7 +566,19 @@ public class AntrianPanel extends BasePanel {
     private void hapus(Antrian antrian) {
         String nama = antrian.getNamaPelanggan() == null || antrian.getNamaPelanggan().isBlank()
                 ? "antrian ini" : "antrian " + antrian.getNamaPelanggan();
-        if (!Dialogs.konfirmasi(this, "Hapus data " + nama + "?")) {
+        String pesan = "Hapus data " + nama + "?";
+        if (antrian.getTransaksiId() != null) {
+            // Antrian dari transaksi: menghapusnya TIDAK membatalkan
+            // penjualan — uang tetap tercatat. Jelaskan sebelum benar-benar
+            // dihapus supaya tidak disangka pesanan ikut batal.
+            pesan += "\n\nAntrian ini berasal dari transaksi penjualan. Menghapusnya HANYA"
+                    + " menghilangkan antrian pengerjaan — uang pembeli tetap tercatat"
+                    + " sebagai penjualan di Riwayat & Laporan dan tidak otomatis kembali."
+                    + "\nKalau pesanannya memang batal, batalkan lewat Void Transaksi"
+                    + " di menu Riwayat (uang keluar dari laporan, stok barang kembali,"
+                    + " antrian ini ikut terhapus otomatis).";
+        }
+        if (!Dialogs.konfirmasi(this, pesan)) {
             return;
         }
         try {
@@ -570,7 +603,12 @@ public class AntrianPanel extends BasePanel {
         String kode = grup.getKodeTransaksi() == null || grup.getKodeTransaksi().isBlank()
                 ? "transaksi ini" : "transaksi " + grup.getKodeTransaksi();
         if (!Dialogs.konfirmasi(this, "Hapus SELURUH antrian " + kode
-                + " (" + grup.getAnak().size() + " jasa)?")) {
+                + " (" + grup.getAnak().size() + " jasa)?"
+                + "\n\nIni HANYA menghapus antrian pengerjaan — uang pembeli tetap tercatat"
+                + " sebagai penjualan di Riwayat & Laporan dan tidak otomatis kembali."
+                + "\nKalau pesanannya memang batal, batalkan lewat Void Transaksi"
+                + " di menu Riwayat (uang keluar dari laporan, stok barang kembali,"
+                + " antrian ini ikut terhapus otomatis).")) {
             return;
         }
         try {

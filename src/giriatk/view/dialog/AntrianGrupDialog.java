@@ -12,8 +12,14 @@ import java.util.List;
 
 /**
  * Ubah antrian di level TRANSAKSI: nama pelanggan berlaku untuk seluruh
- * jasa dalam transaksi, keterangan diedit per jasa. Layanan dan jumlah
- * tidak diubah di sini (sama seperti dialog ubah antrian tunggal).
+ * jasa dalam transaksi, keterangan diedit per jasa.
+ *
+ * Jenis jasa dan jumlah SENGAJA dikunci mengikuti transaksi asalnya:
+ * harga jasa dan qty menentukan total yang sudah dibayar pembeli, jadi
+ * mengubahnya di antrian akan membuat antrian tidak cocok dengan
+ * transaksi, struk, dan uang yang tercatat. Salah pesan diatasi dengan
+ * Void Transaksi di Riwayat lalu membuat transaksi baru — sama seperti
+ * dialog ubah antrian tunggal yang mengunci layanan dan jumlahnya.
  */
 public class AntrianGrupDialog extends FormDialog {
 
@@ -25,8 +31,8 @@ public class AntrianGrupDialog extends FormDialog {
 
     public AntrianGrupDialog(Window owner, GrupAntrian grup) {
         super(owner, "Ubah Antrian Transaksi",
-                "Satu transaksi berisi " + grup.getAnak().size()
-                        + " jasa — nama pelanggan berlaku untuk semuanya, keterangan diisi per jasa.");
+                "Jenis jasa & jumlah terkunci mengikuti transaksi (harga dan totalnya sudah dibayar) —"
+                        + " yang bisa diubah hanya nama pelanggan dan keterangan per jasa.");
         this.grup = grup;
 
         String pelanggan = grup.getNamaPelanggan();
@@ -37,7 +43,9 @@ public class AntrianGrupDialog extends FormDialog {
             JTextField f = UiKit.textField("Keterangan jasa ini");
             f.setText(a.getDeskripsi() == null ? "" : a.getDeskripsi());
             txtDeskripsi.add(f);
-            addField(a.getLayananNama() == null ? "Jasa" : a.getLayananNama(), fieldWidth(f, 340));
+            String label = (a.getLayananNama() == null ? "Jasa" : a.getLayananNama())
+                    + " (qty " + a.getJumlah() + ")";
+            addField(label, fieldWidth(f, 340));
         }
 
         pack();

@@ -215,6 +215,15 @@ public class TransaksiDao {
                     }
                 }
 
+                // Transaksi batal = pengerjaan jasanya ikut batal: hapus
+                // antrian jasa transaksi ini supaya tidak tetap muncul dan
+                // dikerjakan di menu Antrian Jasa.
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "DELETE FROM antrian WHERE transaksi_id = ?")) {
+                    ps.setInt(1, id);
+                    ps.executeUpdate();
+                }
+
                 conn.commit();
             } catch (Exception ex) {
                 conn.rollback();
