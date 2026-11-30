@@ -9,6 +9,7 @@ import giriatk.model.TransaksiItem;
 import giriatk.service.ThermalPrintService;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
+import giriatk.util.Izin;
 import giriatk.util.LogoUtil;
 import giriatk.util.Session;
 import giriatk.util.Theme;
@@ -349,7 +350,7 @@ public class TransaksiDetailDialog extends JDialog {
     }
 
     private JComponent buildActions() {
-        boolean canVoid = transaksi.getStatus() == StatusTransaksi.SUKSES;
+        boolean canVoid = transaksi.getStatus() == StatusTransaksi.SUKSES && Session.boleh(Izin.VOID);
         int jumlah = canVoid ? 4 : 3;
         JPanel actions = new JPanel(new java.awt.GridLayout(1, jumlah, 8, 0));
         actions.setOpaque(false);

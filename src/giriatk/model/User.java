@@ -1,5 +1,9 @@
 package giriatk.model;
 
+import giriatk.util.Izin;
+
+import java.util.Set;
+
 public class User {
 
     private int id;
@@ -8,6 +12,8 @@ public class User {
     private String namaLengkap;
     private Role role = Role.KASIR;
     private boolean aktif = true;
+    /** null = belum pernah diatur (kasir memakai Izin.DEFAULT_KASIR). */
+    private Set<String> izin;
 
     public int getId() {
         return id;
@@ -59,6 +65,26 @@ public class User {
 
     public boolean isOwner() {
         return role == Role.OWNER;
+    }
+
+    public Set<String> getIzin() {
+        return izin;
+    }
+
+    public void setIzin(Set<String> izin) {
+        this.izin = izin;
+    }
+
+    /** Izin efektif akun ini: owner selalu penuh; kasir tanpa pengaturan memakai bawaan. */
+    public Set<String> izinEfektif() {
+        if (isOwner()) {
+            return Izin.semua();
+        }
+        return izin != null ? izin : Izin.DEFAULT_KASIR;
+    }
+
+    public boolean punyaIzin(String kunci) {
+        return izinEfektif().contains(kunci);
     }
 
     @Override

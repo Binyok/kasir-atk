@@ -85,7 +85,8 @@ public class MainFrame extends JFrame {
         setContentPane(buildRoot());
         collapsed = AppConfig.getUiBool("ui.sidebar.collapsed", false);
         applyCollapse();
-        showPage("dashboard");
+        // Halaman awal = halaman pertama yang diizinkan untuk akun ini.
+        showPage(panels.isEmpty() ? "dashboard" : panels.keySet().iterator().next());
     }
 
     private JComponent buildRoot() {
@@ -115,20 +116,54 @@ public class MainFrame extends JFrame {
         panels.clear();
 
         addNavHeader("OPERASIONAL");
-        addPage("dashboard", "Dashboard", Icons.Name.DASHBOARD, false, false, new DashboardPanel());
-        addPage("transaksi", "Transaksi (POS)", Icons.Name.CART, false, false, new TransaksiPanel());
-        addPage("antrian", "Antrian Jasa", Icons.Name.QUEUE, false, false, new AntrianPanel());
-        addPage("riwayat", "Riwayat Transaksi", Icons.Name.RECEIPT, false, false, new RiwayatPanel());
+        int awalOperasional = panels.size();
+        if (Session.boleh("dashboard")) {
+            addPage("dashboard", "Dashboard", Icons.Name.DASHBOARD, new DashboardPanel());
+        }
+        if (Session.boleh("transaksi")) {
+            addPage("transaksi", "Transaksi (POS)", Icons.Name.CART, new TransaksiPanel());
+        }
+        if (Session.boleh("antrian")) {
+            addPage("antrian", "Antrian Jasa", Icons.Name.QUEUE, new AntrianPanel());
+        }
+        if (Session.boleh("riwayat")) {
+            addPage("riwayat", "Riwayat Transaksi", Icons.Name.RECEIPT, new RiwayatPanel());
+        }
+        sembunyikanHeaderKosong("OPERASIONAL", awalOperasional);
 
         addNavHeader("INVENTARIS");
-        addPage("stok", "Stok & Barang", Icons.Name.BOX, false, false, new StokPanel());
-        addPage("layanan", "Layanan Jasa", Icons.Name.PRINTER, false, false, new LayananPanel());
+        int awalInventaris = panels.size();
+        if (Session.boleh("stok")) {
+            addPage("stok", "Stok & Barang", Icons.Name.BOX, new StokPanel());
+        }
+        if (Session.boleh("layanan")) {
+            addPage("layanan", "Layanan Jasa", Icons.Name.PRINTER, new LayananPanel());
+        }
+        sembunyikanHeaderKosong("INVENTARIS", awalInventaris);
 
         addNavHeader("KELOLA");
-        addPage("laporan", "Laporan", Icons.Name.CHART, false, false, new LaporanPanel());
-        addPage("pengguna", "Pengguna", Icons.Name.USERS, false, false, new UserPanel());
-        addPage("pengaturan", "Pengaturan", Icons.Name.SETTINGS, false, false, new PengaturanPanel());
+        int awalKelola = panels.size();
+        if (Session.boleh("laporan")) {
+            addPage("laporan", "Laporan", Icons.Name.CHART, new LaporanPanel());
+        }
+        if (Session.boleh("pengguna")) {
+            addPage("pengguna", "Pengguna", Icons.Name.USERS, new UserPanel());
+        }
+        if (Session.boleh("pengaturan")) {
+            addPage("pengaturan", "Pengaturan", Icons.Name.SETTINGS, new PengaturanPanel());
+        }
+        sembunyikanHeaderKosong("KELOLA", awalKelola);
         navContainer.add(Box.createVerticalGlue());
+    }
+
+    /** Header seksi tanpa satu pun halaman yang diizinkan tidak perlu tampil. */
+    private void sembunyikanHeaderKosong(String label, int jumlahPanelSebelum) {
+        if (panels.size() == jumlahPanelSebelum) {
+            JLabel header = navHeaders.get(label);
+            if (header != null) {
+                navContainer.remove(header);
+            }
+        }
     }
 
     private void addNavHeader(String label) {
@@ -141,14 +176,7 @@ public class MainFrame extends JFrame {
         navContainer.add(lbl);
     }
 
-    private void addPage(String key, String label, Icons.Name icon, boolean ownerOnly, boolean kasirOnly, BasePanel panel) {
-        boolean owner = Session.isOwner();
-        if (ownerOnly && !owner) {
-            return;
-        }
-        if (kasirOnly && owner) {
-            return;
-        }
+    private void addPage(String key, String label, Icons.Name icon, BasePanel panel) {
         UiKit.NavItem item = new UiKit.NavItem(label, icon, true);
         item.setAlignmentX(Component.LEFT_ALIGNMENT);
         item.setMaximumSize(new Dimension(Integer.MAX_VALUE, 38));

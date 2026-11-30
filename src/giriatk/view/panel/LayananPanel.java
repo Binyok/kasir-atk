@@ -5,6 +5,8 @@ import giriatk.model.Layanan;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
 import giriatk.util.Icons;
+import giriatk.util.Izin;
+import giriatk.util.Session;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
 import giriatk.view.component.AksiIkon;
@@ -159,6 +161,10 @@ public class LayananPanel extends BasePanel {
     }
 
     private void hapus() {
+        if (!Session.boleh(Izin.HAPUS)) {
+            Dialogs.peringatan(this, "Akun Anda tidak punya izin menghapus data.");
+            return;
+        }
         Layanan layanan = terpilih();
         if (layanan == null) {
             return;

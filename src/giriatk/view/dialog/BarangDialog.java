@@ -8,6 +8,7 @@ import giriatk.service.RestockService;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
 import giriatk.util.ImageUtil;
+import giriatk.util.Izin;
 import giriatk.util.Session;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
@@ -242,6 +243,10 @@ public class BarangDialog extends FormDialog {
     }
 
     private void bukaDialogKoreksiStok() {
+        if (!Session.boleh(Izin.KOREKSI)) {
+            Dialogs.peringatan(this, "Akun Anda tidak punya izin koreksi stok.");
+            return;
+        }
         if (existing == null || existing.getId() == 0) {
             return;
         }

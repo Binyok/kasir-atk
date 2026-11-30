@@ -10,6 +10,7 @@ import giriatk.service.RestockService;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
 import giriatk.util.Icons;
+import giriatk.util.Izin;
 import giriatk.util.ImageUtil;
 import giriatk.util.Session;
 import giriatk.util.Theme;
@@ -318,6 +319,10 @@ public class StokPanel extends BasePanel {
         }
 
         private void koreksiStok() {
+            if (!Session.boleh(Izin.KOREKSI)) {
+                Dialogs.peringatan(this, "Akun Anda tidak punya izin koreksi stok.");
+                return;
+            }
             Barang barang = terpilih();
             if (barang == null) {
                 return;
@@ -380,6 +385,10 @@ public class StokPanel extends BasePanel {
         }
 
         private void hapus() {
+            if (!Session.boleh(Izin.HAPUS)) {
+                Dialogs.peringatan(this, "Akun Anda tidak punya izin menghapus data.");
+                return;
+            }
             Barang barang = terpilih();
             if (barang == null) {
                 return;
@@ -496,6 +505,10 @@ public class StokPanel extends BasePanel {
         }
 
         private void hapus() {
+            if (!Session.boleh(Izin.HAPUS)) {
+                Dialogs.peringatan(this, "Akun Anda tidak punya izin menghapus data.");
+                return;
+            }
             Kategori k = terpilih();
             if (k == null) {
                 return;

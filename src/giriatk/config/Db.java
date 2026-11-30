@@ -81,6 +81,7 @@ public final class Db {
         } catch (Exception ignored) {
         }
         checkAndAddColumn(conn, meta, "transaksi", "payment_ref", "VARCHAR(150)");
+        checkAndAddColumn(conn, meta, "users", "izin", "TEXT NULL");
     }
 
     private static void checkAndAddColumn(Connection conn, java.sql.DatabaseMetaData meta, String tableName, String colName, String colType) throws SQLException {

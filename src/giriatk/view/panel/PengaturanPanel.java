@@ -6,6 +6,8 @@ import giriatk.service.BackupService;
 import giriatk.service.ThermalPrintService;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
+import giriatk.util.Izin;
+import giriatk.util.Session;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
 
@@ -431,6 +433,10 @@ public class PengaturanPanel extends BasePanel {
     }
 
     private void jalankanBackup() {
+        if (!Session.boleh(Izin.BACKUP)) {
+            Dialogs.peringatan(this, "Akun Anda tidak punya izin backup database.");
+            return;
+        }
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Pilih Lokasi Penyimpanan Backup Database");
         chooser.setSelectedFile(new java.io.File("backup-copygiri-" + Fmt.capWaktu() + ".sql"));

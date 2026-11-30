@@ -29,6 +29,11 @@ public final class Session {
         return current != null && current.isOwner();
     }
 
+    /** Cek izin akun yang sedang login (kunci menu halaman atau izin aksi). */
+    public static boolean boleh(String kunciIzin) {
+        return current != null && current.punyaIzin(kunciIzin);
+    }
+
     public static Integer getUserId() {
         return current == null ? null : current.getId();
     }

@@ -3,6 +3,7 @@ package giriatk.dao;
 import giriatk.config.Db;
 import giriatk.model.Role;
 import giriatk.model.User;
+import giriatk.util.Izin;
 import giriatk.util.PasswordUtil;
 
 import java.sql.Connection;
@@ -16,7 +17,7 @@ import java.util.List;
 public class UserDao {
 
     public User findByUsername(String username) throws SQLException {
-        String sql = "SELECT id, username, password, nama_lengkap, role, aktif FROM users WHERE username = ?";
+        String sql = "SELECT id, username, password, nama_lengkap, role, aktif, izin FROM users WHERE username = ?";
         try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, username);
             try (ResultSet rs = ps.executeQuery()) {
@@ -26,7 +27,7 @@ public class UserDao {
     }
 
     public User findById(int id) throws SQLException {
-        String sql = "SELECT id, username, password, nama_lengkap, role, aktif FROM users WHERE id = ?";
+        String sql = "SELECT id, username, password, nama_lengkap, role, aktif, izin FROM users WHERE id = ?";
         try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -36,7 +37,7 @@ public class UserDao {
     }
 
     public List<User> findAll() throws SQLException {
-        String sql = "SELECT id, username, password, nama_lengkap, role, aktif FROM users ORDER BY role, nama_lengkap";
+        String sql = "SELECT id, username, password, nama_lengkap, role, aktif, izin FROM users ORDER BY role, nama_lengkap";
         List<User> list = new ArrayList<>();
         try (Connection conn = Db.getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql);
@@ -49,7 +50,7 @@ public class UserDao {
     }
 
     public int insert(User user, String plainPassword) throws SQLException {
-        String sql = "INSERT INTO users (username, password, nama_lengkap, role, aktif) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO users (username, password, nama_lengkap, role, aktif, izin) VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = Db.getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, user.getUsername());
@@ -57,6 +58,7 @@ public class UserDao {
             ps.setString(3, user.getNamaLengkap());
             ps.setString(4, user.getRole().name());
             ps.setBoolean(5, user.isAktif());
+            setIzin(ps, 6, user);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -68,13 +70,14 @@ public class UserDao {
     }
 
     public void update(User user) throws SQLException {
-        String sql = "UPDATE users SET username = ?, nama_lengkap = ?, role = ?, aktif = ? WHERE id = ?";
+        String sql = "UPDATE users SET username = ?, nama_lengkap = ?, role = ?, aktif = ?, izin = ? WHERE id = ?";
         try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, user.getUsername());
             ps.setString(2, user.getNamaLengkap());
             ps.setString(3, user.getRole().name());
             ps.setBoolean(4, user.isAktif());
-            ps.setInt(5, user.getId());
+            setIzin(ps, 5, user);
+            ps.setInt(6, user.getId());
             ps.executeUpdate();
         }
     }
@@ -133,6 +136,16 @@ public class UserDao {
         user.setNamaLengkap(rs.getString("nama_lengkap"));
         user.setRole(Role.fromDb(rs.getString("role")));
         user.setAktif(rs.getBoolean("aktif"));
+        user.setIzin(Izin.parse(rs.getString("izin")));
         return user;
+    }
+
+    private void setIzin(PreparedStatement ps, int index, User user) throws SQLException {
+        String csv = Izin.gabung(user.getIzin());
+        if (csv == null) {
+            ps.setNull(index, java.sql.Types.VARCHAR);
+        } else {
+            ps.setString(index, csv);
+        }
     }
 }
