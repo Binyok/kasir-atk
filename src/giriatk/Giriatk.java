@@ -3,11 +3,13 @@ package giriatk;
 import giriatk.config.Db;
 import giriatk.util.Theme;
 import giriatk.view.LoginFrame;
+import giriatk.view.SplashScreen;
 
 import com.formdev.flatlaf.FlatLightLaf;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import java.awt.Color;
 import java.awt.Font;
@@ -17,10 +19,31 @@ public class Giriatk {
 
     public static void main(String[] args) {
         configureLookAndFeel();
-        if (!prepareDatabase()) {
-            return;
-        }
-        SwingUtilities.invokeLater(() -> new LoginFrame().setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            SplashScreen splash = new SplashScreen();
+            splash.setVisible(true);
+            new SwingWorker<Boolean, Void>() {
+                @Override
+                protected Boolean doInBackground() {
+                    return prepareDatabase();
+                }
+
+                @Override
+                protected void done() {
+                    boolean sukses = false;
+                    try {
+                        sukses = Boolean.TRUE.equals(get());
+                    } catch (Exception ignored) {
+                    }
+                    boolean ok = sukses;
+                    splash.selesaikan(() -> {
+                        if (ok) {
+                            new LoginFrame().setVisible(true);
+                        }
+                    });
+                }
+            }.execute();
+        });
     }
 
     public static void configureLookAndFeel() {
