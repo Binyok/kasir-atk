@@ -92,7 +92,7 @@ public class PengaturanPanel extends BasePanel {
             txtLogo.setText(data.getOrDefault("logo_path", ""));
 
             cmbPrinter.removeAllItems();
-            cmbPrinter.addItem("— Default System Printer —");
+            cmbPrinter.addItem("— Belum dipilih (auto-print nonaktif) —");
             for (String p : printService.getDaftarPrinter()) {
                 cmbPrinter.addItem(p);
             }

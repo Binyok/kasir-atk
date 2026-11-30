@@ -957,13 +957,20 @@ public class TransaksiPanel extends BasePanel {
             Transaksi tersimpan = service.simpan(transaksi);
 
             boolean autoPrint = false;
+            String namaPrinter = "";
             try {
-                String val = new giriatk.dao.PengaturanDao().get("printer_auto", "1");
-                autoPrint = "1".equals(val);
+                giriatk.dao.PengaturanDao pengaturanDao = new giriatk.dao.PengaturanDao();
+                autoPrint = "1".equals(pengaturanDao.get("printer_auto", "1"));
+                namaPrinter = pengaturanDao.get("printer_nama", "");
             } catch (Exception ignored) {
             }
 
-            if (autoPrint) {
+            // Auto-print hanya ke printer yang memang dipilih di Pengaturan.
+            // Kalau belum dipilih, JANGAN tembak printer default Windows —
+            // di komputer tanpa printer thermal itu biasanya printer virtual
+            // (Print to PDF dsb.) dan transaksinya terasa "menyimpan sendiri".
+            // Nota tetap tampil di layar; cetak manual lewat CETAK ULANG.
+            if (autoPrint && namaPrinter != null && !namaPrinter.isBlank()) {
                 try {
                     printService.cetakStruk(tersimpan);
                 } catch (Exception printEx) {
@@ -1025,13 +1032,20 @@ public class TransaksiPanel extends BasePanel {
             Transaksi tersimpan = service.simpan(transaksi);
 
             boolean autoPrint = false;
+            String namaPrinter = "";
             try {
-                String val = new giriatk.dao.PengaturanDao().get("printer_auto", "1");
-                autoPrint = "1".equals(val);
+                giriatk.dao.PengaturanDao pengaturanDao = new giriatk.dao.PengaturanDao();
+                autoPrint = "1".equals(pengaturanDao.get("printer_auto", "1"));
+                namaPrinter = pengaturanDao.get("printer_nama", "");
             } catch (Exception ignored) {
             }
 
-            if (autoPrint) {
+            // Auto-print hanya ke printer yang memang dipilih di Pengaturan.
+            // Kalau belum dipilih, JANGAN tembak printer default Windows —
+            // di komputer tanpa printer thermal itu biasanya printer virtual
+            // (Print to PDF dsb.) dan transaksinya terasa "menyimpan sendiri".
+            // Nota tetap tampil di layar; cetak manual lewat CETAK ULANG.
+            if (autoPrint && namaPrinter != null && !namaPrinter.isBlank()) {
                 try {
                     printService.cetakStruk(tersimpan);
                 } catch (Exception printEx) {

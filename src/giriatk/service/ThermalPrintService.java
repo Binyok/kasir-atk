@@ -58,7 +58,7 @@ public class ThermalPrintService {
         return list;
     }
 
-    public PrintService cariPrinter(String namaPrinter) {
+    public PrintService cariPrinter(String namaPrinter) throws PrinterException {
         if (namaPrinter == null || namaPrinter.isBlank()) {
             return PrintServiceLookup.lookupDefaultPrintService();
         }
@@ -68,7 +68,12 @@ public class ThermalPrintService {
                 return ps;
             }
         }
-        return PrintServiceLookup.lookupDefaultPrintService();
+        // Dulu: diam-diam jatuh ke printer default Windows — struk bisa
+        // nyasar ke printer virtual (mis. Print to PDF) tanpa ada yang sadar.
+        // Sekarang: gagal dengan pesan jelas supaya kasir tahu printer
+        // tujuannya tidak terdeteksi.
+        throw new PrinterException("Printer \"" + namaPrinter.trim() + "\" tidak ditemukan. "
+                + "Pastikan printer menyala dan terhubung, atau pilih printer lain di menu Pengaturan.");
     }
 
     public void cetakStruk(Transaksi transaksi) throws Exception {

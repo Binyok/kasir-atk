@@ -50,7 +50,13 @@ public class TransaksiService {
                 conn.setAutoCommit(true);
             }
         }
-        return transaksi;
+        // Ambil ulang dari database supaya objek yang dikembalikan lengkap:
+        // tanggal diisi DEFAULT CURRENT_TIMESTAMP oleh MySQL dan nama kasir
+        // berasal dari JOIN users — objek kiriman panel tidak punya keduanya,
+        // jadi struk yang langsung dicetak/dipratinjau seusai menyimpan
+        // sebelumnya menampilkan tanggal & kasir kosong ("-").
+        Transaksi lengkap = transaksiDao.findById(transaksi.getId());
+        return lengkap != null ? lengkap : transaksi;
     }
 
     private void hitung(Transaksi transaksi) {
