@@ -356,7 +356,7 @@ public class AntrianPanel extends BasePanel {
             boolean terbuka = !diciutkan.contains(g.getKunci());
             String kode = g.getKodeTransaksi();
             model.addRow(new Object[]{
-                (terbuka ? "▼  " : "▶  ") + namaTampil(g.getNamaPelanggan()),
+                (terbuka ? "▼  " : "›  ") + namaTampil(g.getNamaPelanggan()),
                 (kode == null || kode.isBlank() ? "Satu transaksi" : kode) + " — " + g.getAnak().size() + " jasa",
                 g.getTotalQty(),
                 terbuka ? "Klik untuk menutup rincian" : "Klik untuk melihat rincian jasa",

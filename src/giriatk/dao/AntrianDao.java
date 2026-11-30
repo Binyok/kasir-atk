@@ -23,7 +23,7 @@ public class AntrianDao {
             + "LEFT JOIN transaksi t ON t.id = a.transaksi_id ";
 
     private static final String ORDER_STATUS =
-            "ORDER BY CASE a.status WHEN 'MENUNGGU' THEN 1 WHEN 'PROSES' THEN 2 WHEN 'SELESAI' THEN 3 ELSE 4 END, a.waktu_masuk ";
+            "ORDER BY CASE a.status WHEN 'MENUNGGU' THEN 1 WHEN 'PROSES' THEN 2 WHEN 'SELESAI' THEN 3 ELSE 4 END, a.waktu_masuk DESC, a.id DESC ";
 
     public List<Antrian> findAll() throws SQLException {
         return query(BASE_SELECT + ORDER_STATUS);
