@@ -10,6 +10,7 @@ import giriatk.util.Icons;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
 import giriatk.view.dialog.AntrianDialog;
+import giriatk.view.dialog.AntrianGrupDialog;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -73,7 +74,11 @@ public class AntrianPanel extends BasePanel {
             new String[]{"Pelanggan", "Layanan Cetak", "Qty", "Keterangan", "Waktu Masuk", "Status Pengerjaan", "", ""}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
-            return column == KOLOM_STATUS && row >= 0 && row < baris.size() && !baris.get(row).header();
+            // Status diubah di level TRANSAKSI: baris induk grup multi-jasa
+            // dan baris transaksi tunggal bisa diedit; baris anak grup tidak
+            // (statusnya mengikuti baris induknya).
+            return column == KOLOM_STATUS && row >= 0 && row < baris.size()
+                    && (baris.get(row).header() || !baris.get(row).grup.multi());
         }
 
         @Override
@@ -82,7 +87,13 @@ public class AntrianPanel extends BasePanel {
                 super.setValueAt(value, row, column);
                 return;
             }
-            if (row < 0 || row >= baris.size() || baris.get(row).header()) {
+            if (row < 0 || row >= baris.size()) {
+                return;
+            }
+            if (baris.get(row).header()) {
+                if (ubahStatusGrup(baris.get(row).grup, baru)) {
+                    super.setValueAt(baru, row, column);
+                }
                 return;
             }
             Antrian antrian = baris.get(row).antrian;
@@ -189,7 +200,20 @@ public class AntrianPanel extends BasePanel {
                 }
                 Baris b = baris.get(modelRow);
                 if (b.header()) {
-                    // Klik baris induk grup: buka / ciutkan rincian jasanya.
+                    // Baris induk grup = level transaksi: status diubah lewat
+                    // editor combo, ubah/hapus berlaku untuk seluruh grup.
+                    if (col == KOLOM_STATUS) {
+                        return;
+                    }
+                    if (col == KOLOM_UBAH) {
+                        ubahGrup(b.grup);
+                        return;
+                    }
+                    if (col == KOLOM_HAPUS) {
+                        hapusGrup(b.grup);
+                        return;
+                    }
+                    // Klik di sel lain baris induk: buka / ciutkan rinciannya.
                     if (!diciutkan.remove(b.grup.getKunci())) {
                         diciutkan.add(b.grup.getKunci());
                     }
@@ -197,6 +221,10 @@ public class AntrianPanel extends BasePanel {
                     return;
                 }
                 if (col == KOLOM_STATUS) {
+                    return;
+                }
+                if (b.grup.multi()) {
+                    // Anak grup: tampil saja — semua aksi ada di baris induk.
                     return;
                 }
                 if (col == KOLOM_UBAH) {
@@ -349,7 +377,7 @@ public class AntrianPanel extends BasePanel {
         baris.add(new Baris(g, a));
         model.addRow(new Object[]{
             anakGrup ? "" : namaTampil(a.getNamaPelanggan()),
-            (anakGrup ? "↳  " : "") + (a.getLayananNama() == null ? "-" : a.getLayananNama()),
+            (anakGrup ? "•  " : "") + (a.getLayananNama() == null ? "-" : a.getLayananNama()),
             a.getJumlah(),
             a.getDeskripsi() == null ? "-" : a.getDeskripsi(),
             Fmt.tanggalWaktu(a.getWaktuMasuk()),
@@ -371,9 +399,9 @@ public class AntrianPanel extends BasePanel {
     }
 
     /**
-     * Ikon aksi (ubah/hapus) digambar lebih besar dan jelas (19px) —
-     * dan TIDAK digambar sama sekali di baris induk grup, supaya baris
-     * induk bersih (klik di situ untuk buka/ciut, bukan untuk mengedit).
+     * Ikon aksi (ubah/hapus) digambar lebih besar dan jelas (19px) di
+     * baris induk grup dan baris transaksi tunggal — dan TIDAK digambar
+     * di baris anak grup, karena semua aksi anak diatur dari induknya.
      */
     private DefaultTableCellRenderer rendererAksi(Icons.Name ikon, Color warna) {
         return new DefaultTableCellRenderer() {
@@ -404,7 +432,8 @@ public class AntrianPanel extends BasePanel {
             public Component getTableCellRendererComponent(javax.swing.JTable table, Object value,
                     boolean isSelected, boolean hasFocus, int row, int column) {
                 int modelRow = row < 0 ? -1 : table.convertRowIndexToModel(row);
-                sembunyikan = modelRow >= 0 && modelRow < baris.size() && baris.get(modelRow).header();
+                sembunyikan = modelRow >= 0 && modelRow < baris.size()
+                        && !baris.get(modelRow).header() && baris.get(modelRow).grup.multi();
                 return sel;
             }
         };
@@ -441,6 +470,34 @@ public class AntrianPanel extends BasePanel {
                 return a.getStatus() == StatusAntrian.MENUNGGU || a.getStatus() == StatusAntrian.PROSES || a.getStatus() == StatusAntrian.SELESAI;
             default:
                 return a.getStatus().name().equals(filter);
+        }
+    }
+
+    /**
+     * Ubah status SELURUH jasa dalam satu transaksi sekaligus (dari combo
+     * di baris induk). Transisi harus sah untuk setiap jasa — bila satu
+     * jasa saja tidak boleh (mis. sudah DIAMBIL, atau mau dilompat ke
+     * DIAMBIL padahal belum SELESAI), seluruh perubahan dibatalkan.
+     */
+    private boolean ubahStatusGrup(GrupAntrian grup, StatusAntrian baru) {
+        for (Antrian anak : grup.getAnak()) {
+            if (anak.getStatus() != baru && !transisiDiizinkan(anak.getStatus(), baru)) {
+                Dialogs.peringatan(this, pesanTolak(anak.getStatus(), baru));
+                return false;
+            }
+        }
+        try {
+            for (Antrian anak : grup.getAnak()) {
+                if (anak.getStatus() != baru) {
+                    dao.updateStatus(anak.getId(), baru);
+                    anak.setStatus(baru);
+                }
+            }
+            SwingUtilities.invokeLater(this::reload);
+            return true;
+        } catch (Exception ex) {
+            Dialogs.error(this, "Gagal mengubah status: " + ex.getMessage());
+            return false;
         }
     }
 
@@ -493,6 +550,33 @@ public class AntrianPanel extends BasePanel {
         }
         try {
             dao.delete(antrian.getId());
+            reload();
+        } catch (Exception ex) {
+            Dialogs.error(this, "Gagal menghapus antrian: " + ex.getMessage());
+        }
+    }
+
+    /** Ubah satu transaksi utuh: nama pelanggan + keterangan tiap jasanya. */
+    private void ubahGrup(GrupAntrian grup) {
+        AntrianGrupDialog dialog = new AntrianGrupDialog(owner(), grup);
+        dialog.setVisible(true);
+        if (dialog.isTersimpan()) {
+            reload();
+        }
+    }
+
+    /** Hapus SELURUH jasa dalam satu transaksi sekaligus. */
+    private void hapusGrup(GrupAntrian grup) {
+        String kode = grup.getKodeTransaksi() == null || grup.getKodeTransaksi().isBlank()
+                ? "transaksi ini" : "transaksi " + grup.getKodeTransaksi();
+        if (!Dialogs.konfirmasi(this, "Hapus SELURUH antrian " + kode
+                + " (" + grup.getAnak().size() + " jasa)?")) {
+            return;
+        }
+        try {
+            for (Antrian anak : grup.getAnak()) {
+                dao.delete(anak.getId());
+            }
             reload();
         } catch (Exception ex) {
             Dialogs.error(this, "Gagal menghapus antrian: " + ex.getMessage());
