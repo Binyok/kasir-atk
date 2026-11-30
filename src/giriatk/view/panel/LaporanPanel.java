@@ -68,7 +68,13 @@ public class LaporanPanel extends BasePanel {
     private final JPanel kustomRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 
     private final DefaultTableModel modelHarian = nonEditable("Tanggal", "Transaksi", "Omzet Bruto", "Laba Bersih");
-    private final DefaultTableModel modelTerlaris = nonEditable("Nama Produk / Item", "Tipe", "Qty Terjual", "Total Omzet", "Estimasi Laba");
+    private final DefaultTableModel modelTerlaris = nonEditable("Kategori", "Nama Produk / Item", "Qty Terjual", "Total Omzet", "Estimasi Laba");
+
+    private static final String FILTER_JUARA = "Juara per Kategori";
+    private static final String FILTER_SEMUA = "Semua Item (Rekap Item)";
+    private final javax.swing.JComboBox<String> cmbFilterTerlaris = new javax.swing.JComboBox<>();
+    private List<ItemTerlaris> dataTerlaris = new java.util.ArrayList<>();
+    private boolean lagiIsiFilter = false;
     private final DefaultTableModel modelKategori = nonEditable("Kategori Produk", "Jumlah Transaksi", "Total Omzet", "Total Laba");
     private final DefaultTableModel modelTransaksi = nonEditable("Kode Nota", "Waktu", "Tipe", "Total Tagihan", "Kasir Bertugas");
 
@@ -284,10 +290,7 @@ public class LaporanPanel extends BasePanel {
         tabs.addTab("harian", "Rekap Harian", tableScroll(modelHarian,
                 new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.RIGHT, SwingConstants.RIGHT},
                 "Belum ada transaksi", "Belum ada transaksi tercatat pada periode ini."));
-        tabs.addTab("terlaris", "Item Terlaris", tableScroll(modelTerlaris,
-                new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.CENTER,
-                    SwingConstants.RIGHT, SwingConstants.RIGHT},
-                "Belum ada data penjualan", "Item terlaris akan dihitung berdasarkan kuantitas transaksi."));
+        tabs.addTab("terlaris", "Item Terlaris", panelTerlaris());
         tabs.addTab("kategori", "Rekap Kategori", tableScroll(modelKategori,
                 new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.RIGHT, SwingConstants.RIGHT},
                 "Belum ada data kategori", "Rekap penjualan barang dikelompokkan per kategori."));
@@ -296,6 +299,101 @@ public class LaporanPanel extends BasePanel {
                     SwingConstants.RIGHT, SwingConstants.LEFT},
                 "Belum ada transaksi", "Daftar nota transaksi akan tercatat di sini."));
         return tabs;
+    }
+
+    /**
+     * Tab Item Terlaris: tabel + filter rekap di atasnya.
+     * Tampilan bawaan = "Juara per Kategori" (cuma 1 item terlaris dari
+     * tiap kategori, termasuk kelompok Jasa). Filter kategori / "Semua
+     * Item" menampilkan rekap item lengkap sesuai pilihan.
+     */
+    private JPanel panelTerlaris() {
+        JPanel wrap = new JPanel(new BorderLayout(0, 10));
+        wrap.setOpaque(false);
+
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        bar.setOpaque(false);
+        JLabel lbl = new JLabel("Filter Rekap:");
+        lbl.setFont(Theme.text(Font.BOLD, 12));
+        lbl.setForeground(Theme.MUTED);
+        bar.add(lbl);
+        cmbFilterTerlaris.setFont(Theme.text(Font.PLAIN, 13));
+        cmbFilterTerlaris.addItem(FILTER_JUARA);
+        cmbFilterTerlaris.addItem(FILTER_SEMUA);
+        cmbFilterTerlaris.addActionListener(e -> {
+            if (!lagiIsiFilter) {
+                tampilkanTerlaris();
+            }
+        });
+        bar.add(cmbFilterTerlaris);
+        JLabel hint = new JLabel("Juara per Kategori menampilkan 1 item terlaris dari tiap kategori; pilih kategori atau Semua Item untuk rekap item lengkapnya.");
+        hint.setFont(Theme.text(Font.PLAIN, 11));
+        hint.setForeground(Theme.FAINT);
+        bar.add(hint);
+        wrap.add(bar, BorderLayout.NORTH);
+
+        wrap.add(tableScroll(modelTerlaris,
+                new int[]{SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.CENTER,
+                    SwingConstants.RIGHT, SwingConstants.RIGHT},
+                "Belum ada data penjualan", "Item terlaris akan dihitung berdasarkan kuantitas transaksi."),
+                BorderLayout.CENTER);
+        return wrap;
+    }
+
+    /** Isi ulang pilihan kategori di filter Terlaris dari data terakhir, menjaga pilihan aktif. */
+    private void segarkanPilihanFilterTerlaris() {
+        lagiIsiFilter = true;
+        try {
+            String pilihan = (String) cmbFilterTerlaris.getSelectedItem();
+            cmbFilterTerlaris.removeAllItems();
+            cmbFilterTerlaris.addItem(FILTER_JUARA);
+            cmbFilterTerlaris.addItem(FILTER_SEMUA);
+            java.util.Set<String> kategoriUnik = new java.util.LinkedHashSet<>();
+            for (ItemTerlaris it : dataTerlaris) {
+                if (it.getKategori() != null) {
+                    kategoriUnik.add(it.getKategori());
+                }
+            }
+            for (String k : kategoriUnik) {
+                cmbFilterTerlaris.addItem(k);
+            }
+            if (pilihan != null) {
+                cmbFilterTerlaris.setSelectedItem(pilihan);
+            }
+            if (cmbFilterTerlaris.getSelectedItem() == null) {
+                cmbFilterTerlaris.setSelectedIndex(0);
+            }
+        } finally {
+            lagiIsiFilter = false;
+        }
+    }
+
+    /** Gambar ulang tabel Terlaris sesuai filter aktif, dari dataTerlaris (tanpa query baru). */
+    private void tampilkanTerlaris() {
+        String pilihan = (String) cmbFilterTerlaris.getSelectedItem();
+        List<ItemTerlaris> tampil;
+        if (pilihan == null || FILTER_JUARA.equals(pilihan)) {
+            tampil = ItemTerlaris.juaraPerKategori(dataTerlaris);
+        } else if (FILTER_SEMUA.equals(pilihan)) {
+            tampil = dataTerlaris;
+        } else {
+            tampil = new java.util.ArrayList<>();
+            for (ItemTerlaris it : dataTerlaris) {
+                if (pilihan.equals(it.getKategori())) {
+                    tampil.add(it);
+                }
+            }
+        }
+        modelTerlaris.setRowCount(0);
+        for (ItemTerlaris it : tampil) {
+            modelTerlaris.addRow(new Object[]{
+                it.getKategori() == null ? "-" : it.getKategori(),
+                it.getNama(),
+                it.getQty(),
+                Fmt.rupiah(it.getOmzet()),
+                Fmt.rupiah(it.getLaba())
+            });
+        }
     }
 
     private JScrollPane tableScroll(DefaultTableModel model, int[] align, String emptyTitle, String emptyHint) {
@@ -392,17 +490,9 @@ public class LaporanPanel extends BasePanel {
                 });
             }
 
-            List<ItemTerlaris> terlaris = laporanDao.itemTerlaris(from, to, 20);
-            modelTerlaris.setRowCount(0);
-            for (ItemTerlaris it : terlaris) {
-                modelTerlaris.addRow(new Object[]{
-                    it.getNama(),
-                    it.getTipe() == null ? "BARANG" : it.getTipe(),
-                    it.getQty(),
-                    Fmt.rupiah(it.getOmzet()),
-                    Fmt.rupiah(it.getLaba())
-                });
-            }
+            dataTerlaris = laporanDao.itemTerlarisBerkategori(from, to, 500);
+            segarkanPilihanFilterTerlaris();
+            tampilkanTerlaris();
 
             List<BarisLaporan> kategori = laporanDao.rekapPerKategori(from, to);
             modelKategori.setRowCount(0);

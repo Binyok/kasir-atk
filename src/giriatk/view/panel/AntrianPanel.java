@@ -2,6 +2,7 @@ package giriatk.view.panel;
 
 import giriatk.dao.AntrianDao;
 import giriatk.model.Antrian;
+import giriatk.model.GrupAntrian;
 import giriatk.model.StatusAntrian;
 import giriatk.util.Dialogs;
 import giriatk.util.Fmt;
@@ -45,7 +46,25 @@ public class AntrianPanel extends BasePanel {
     private static final int KOLOM_HAPUS = 7;
 
     private final AntrianDao dao = new AntrianDao();
-    private final List<Antrian> data = new ArrayList<>();
+    private final List<GrupAntrian> grupTampil = new ArrayList<>();
+    private final List<Baris> baris = new ArrayList<>();
+    /** Kunci grup yang sedang diciutkan (baris rinciannya disembunyikan). */
+    private final java.util.Set<String> diciutkan = new java.util.HashSet<>();
+
+    /** Satu baris tabel: baris induk grup (antrian == null) atau baris jasa. */
+    private static final class Baris {
+        final GrupAntrian grup;
+        final Antrian antrian;
+
+        Baris(GrupAntrian grup, Antrian antrian) {
+            this.grup = grup;
+            this.antrian = antrian;
+        }
+
+        boolean header() {
+            return antrian == null;
+        }
+    }
 
     private final JLabel lblCountMenunggu = new JLabel("0");
     private final JLabel lblCountProses = new JLabel("0");
@@ -55,7 +74,7 @@ public class AntrianPanel extends BasePanel {
             new String[]{"Pelanggan", "Layanan Cetak", "Qty", "Keterangan", "Waktu Masuk", "Status Pengerjaan", "", ""}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
-            return column == KOLOM_STATUS;
+            return column == KOLOM_STATUS && row >= 0 && row < baris.size() && !baris.get(row).header();
         }
 
         @Override
@@ -64,10 +83,10 @@ public class AntrianPanel extends BasePanel {
                 super.setValueAt(value, row, column);
                 return;
             }
-            if (row < 0 || row >= data.size()) {
+            if (row < 0 || row >= baris.size() || baris.get(row).header()) {
                 return;
             }
-            Antrian antrian = data.get(row);
+            Antrian antrian = baris.get(row).antrian;
             if (antrian.getStatus() == baru) {
                 return;
             }
@@ -125,11 +144,11 @@ public class AntrianPanel extends BasePanel {
         toolbar.add(filterBar, BorderLayout.CENTER);
         toolbar.add(kanan, BorderLayout.EAST);
 
-        table.getColumnModel().getColumn(0).setCellRenderer(new UiKit.PaddedRenderer(SwingConstants.LEFT, true));
-        table.getColumnModel().getColumn(1).setCellRenderer(new UiKit.PaddedRenderer(SwingConstants.LEFT));
-        table.getColumnModel().getColumn(2).setCellRenderer(new UiKit.PaddedRenderer(SwingConstants.CENTER));
-        table.getColumnModel().getColumn(3).setCellRenderer(new UiKit.PaddedRenderer(SwingConstants.LEFT));
-        table.getColumnModel().getColumn(4).setCellRenderer(new UiKit.PaddedRenderer(SwingConstants.LEFT));
+        table.getColumnModel().getColumn(0).setCellRenderer(new RendererBaris(SwingConstants.LEFT, true));
+        table.getColumnModel().getColumn(1).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
+        table.getColumnModel().getColumn(2).setCellRenderer(new RendererBaris(SwingConstants.CENTER, false));
+        table.getColumnModel().getColumn(3).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
+        table.getColumnModel().getColumn(4).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
         table.getColumnModel().getColumn(KOLOM_STATUS).setCellRenderer(new UiKit.BadgeRenderer());
         AksiIkon.pasang(table, KOLOM_UBAH, Icons.Name.EDIT, Theme.MUTED);
         AksiIkon.pasang(table, KOLOM_HAPUS, Icons.Name.TRASH, Theme.DANGER);
@@ -162,18 +181,29 @@ public class AntrianPanel extends BasePanel {
             public void mouseClicked(MouseEvent e) {
                 int row = table.rowAtPoint(e.getPoint());
                 int col = table.columnAtPoint(e.getPoint());
-                if (row < 0 || col == KOLOM_STATUS) {
+                if (row < 0) {
                     return;
                 }
                 int modelRow = table.convertRowIndexToModel(row);
-                if (modelRow < 0 || modelRow >= data.size()) {
+                if (modelRow < 0 || modelRow >= baris.size()) {
                     return;
                 }
-                Antrian antrian = data.get(modelRow);
+                Baris b = baris.get(modelRow);
+                if (b.header()) {
+                    // Klik baris induk grup: buka / ciutkan rincian jasanya.
+                    if (!diciutkan.remove(b.grup.getKunci())) {
+                        diciutkan.add(b.grup.getKunci());
+                    }
+                    susunBaris();
+                    return;
+                }
+                if (col == KOLOM_STATUS) {
+                    return;
+                }
                 if (col == KOLOM_UBAH) {
-                    ubah(antrian);
+                    ubah(b.antrian);
                 } else if (col == KOLOM_HAPUS) {
-                    hapus(antrian);
+                    hapus(b.antrian);
                 }
             }
         });
@@ -252,9 +282,8 @@ public class AntrianPanel extends BasePanel {
 
     private void reload() {
         try {
-            data.clear();
             List<Antrian> semua = dao.findAll();
-            
+
             int cMenunggu = 0;
             int cProses = 0;
             int cSelesai = 0;
@@ -262,31 +291,99 @@ public class AntrianPanel extends BasePanel {
                 if (a.getStatus() == StatusAntrian.MENUNGGU) cMenunggu++;
                 else if (a.getStatus() == StatusAntrian.PROSES) cProses++;
                 else if (a.getStatus() == StatusAntrian.SELESAI) cSelesai++;
-
-                if (cocokFilter(a)) {
-                    data.add(a);
-                }
             }
 
             lblCountMenunggu.setText(String.valueOf(cMenunggu));
             lblCountProses.setText(String.valueOf(cProses));
             lblCountSelesai.setText(String.valueOf(cSelesai));
 
-            model.setRowCount(0);
-            for (Antrian a : data) {
-                model.addRow(new Object[]{
-                    a.getNamaPelanggan() == null || a.getNamaPelanggan().isBlank() ? "Umum" : a.getNamaPelanggan(),
-                    a.getLayananNama() == null ? "-" : a.getLayananNama(),
-                    a.getJumlah(),
-                    a.getDeskripsi() == null ? "-" : a.getDeskripsi(),
-                    Fmt.tanggalWaktu(a.getWaktuMasuk()),
-                    a.getStatus(),
-                    "",
-                    ""
-                });
+            // Kelompokkan per transaksi: 1 pelanggan dengan 2 jasa dalam
+            // 1 transaksi tampil sebagai SATU grup (baris induk yang bisa
+            // dibuka/diciutkan), bukan baris-baris terpisah. Grup lolos
+            // filter bila salah satu jasanya cocok dengan tab aktif.
+            grupTampil.clear();
+            for (GrupAntrian g : GrupAntrian.kelompokkan(semua)) {
+                for (Antrian a : g.getAnak()) {
+                    if (cocokFilter(a)) {
+                        grupTampil.add(g);
+                        break;
+                    }
+                }
             }
+            susunBaris();
         } catch (Exception ex) {
             Dialogs.error(this, "Gagal memuat antrian: " + ex.getMessage());
+        }
+    }
+
+    /** Susun ulang baris tabel dari grupTampil (tanpa query database). */
+    private void susunBaris() {
+        baris.clear();
+        model.setRowCount(0);
+        for (GrupAntrian g : grupTampil) {
+            if (!g.multi()) {
+                tambahBarisAnak(g, g.pertama(), false);
+                continue;
+            }
+            baris.add(new Baris(g, null));
+            boolean terbuka = !diciutkan.contains(g.getKunci());
+            String kode = g.getKodeTransaksi();
+            model.addRow(new Object[]{
+                (terbuka ? "▼  " : "▶  ") + namaTampil(g.getNamaPelanggan()),
+                (kode == null || kode.isBlank() ? "Satu transaksi" : kode) + " — " + g.getAnak().size() + " jasa",
+                g.getTotalQty(),
+                terbuka ? "Klik untuk menutup rincian" : "Klik untuk melihat rincian jasa",
+                Fmt.tanggalWaktu(g.getWaktuMasuk()),
+                g.getStatusAgregat(),
+                "",
+                ""
+            });
+            if (terbuka) {
+                for (Antrian a : g.getAnak()) {
+                    tambahBarisAnak(g, a, true);
+                }
+            }
+        }
+    }
+
+    private void tambahBarisAnak(GrupAntrian g, Antrian a, boolean anakGrup) {
+        baris.add(new Baris(g, a));
+        model.addRow(new Object[]{
+            anakGrup ? "" : namaTampil(a.getNamaPelanggan()),
+            (anakGrup ? "↳  " : "") + (a.getLayananNama() == null ? "-" : a.getLayananNama()),
+            a.getJumlah(),
+            a.getDeskripsi() == null ? "-" : a.getDeskripsi(),
+            Fmt.tanggalWaktu(a.getWaktuMasuk()),
+            a.getStatus(),
+            "",
+            ""
+        });
+    }
+
+    private String namaTampil(String nama) {
+        return nama == null || nama.isBlank() ? "Umum" : nama;
+    }
+
+    /** Renderer yang menebalkan + meninting baris induk grup. */
+    private class RendererBaris extends UiKit.PaddedRenderer {
+
+        RendererBaris(int alignment, boolean bold) {
+            super(alignment, bold);
+        }
+
+        @Override
+        public Component getTableCellRendererComponent(javax.swing.JTable table, Object value,
+                boolean isSelected, boolean hasFocus, int row, int column) {
+            Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            int modelRow = row < 0 ? -1 : table.convertRowIndexToModel(row);
+            boolean header = modelRow >= 0 && modelRow < baris.size() && baris.get(modelRow).header();
+            if (!isSelected) {
+                c.setBackground(header ? Theme.SURFACE_ELEVATED : table.getBackground());
+            }
+            if (header) {
+                c.setFont(Theme.text(Font.BOLD, 13));
+            }
+            return c;
         }
     }
 

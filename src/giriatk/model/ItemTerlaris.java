@@ -6,6 +6,7 @@ public class ItemTerlaris {
 
     private String nama;
     private String tipe;
+    private String kategori;
     private int qty;
     private BigDecimal omzet = BigDecimal.ZERO;
     private BigDecimal laba = BigDecimal.ZERO;
@@ -27,6 +28,32 @@ public class ItemTerlaris {
 
     public void setNama(String nama) {
         this.nama = nama;
+    }
+
+    public String getKategori() {
+        return kategori;
+    }
+
+    public void setKategori(String kategori) {
+        this.kategori = kategori;
+    }
+
+    /**
+     * Ambil SATU item terlaris dari tiap kategori. Daftar sumber harus
+     * sudah terurut qty menurun — kemunculan pertama tiap kategori
+     * otomatis adalah juaranya. Urutan kategori mengikuti kemunculan
+     * pertamanya di daftar sumber.
+     */
+    public static java.util.List<ItemTerlaris> juaraPerKategori(java.util.List<ItemTerlaris> sumber) {
+        java.util.List<ItemTerlaris> hasil = new java.util.ArrayList<>();
+        java.util.Set<String> sudah = new java.util.HashSet<>();
+        for (ItemTerlaris it : sumber) {
+            String k = it.getKategori() == null ? "" : it.getKategori();
+            if (sudah.add(k)) {
+                hasil.add(it);
+            }
+        }
+        return hasil;
     }
 
     public String getTipe() {

@@ -6,6 +6,7 @@ public class Antrian {
 
     private int id;
     private Integer transaksiId;
+    private String kodeTransaksi;
     private Integer layananId;
     private String layananNama;
     private String namaPelanggan;
@@ -31,6 +32,14 @@ public class Antrian {
 
     public void setTransaksiId(Integer transaksiId) {
         this.transaksiId = transaksiId;
+    }
+
+    public String getKodeTransaksi() {
+        return kodeTransaksi;
+    }
+
+    public void setKodeTransaksi(String kodeTransaksi) {
+        this.kodeTransaksi = kodeTransaksi;
     }
 
     public Integer getLayananId() {

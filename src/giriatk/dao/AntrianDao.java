@@ -17,9 +17,10 @@ import java.util.List;
 public class AntrianDao {
 
     private static final String BASE_SELECT =
-            "SELECT a.id, a.transaksi_id, a.layanan_id, l.nama AS layanan_nama, a.nama_pelanggan, "
+            "SELECT a.id, a.transaksi_id, t.kode AS kode_transaksi, a.layanan_id, l.nama AS layanan_nama, a.nama_pelanggan, "
             + "a.deskripsi, a.jumlah, a.status, a.waktu_masuk, a.waktu_selesai, a.user_id, u.nama_lengkap AS user_nama "
-            + "FROM antrian a LEFT JOIN layanan l ON l.id = a.layanan_id LEFT JOIN users u ON u.id = a.user_id ";
+            + "FROM antrian a LEFT JOIN layanan l ON l.id = a.layanan_id LEFT JOIN users u ON u.id = a.user_id "
+            + "LEFT JOIN transaksi t ON t.id = a.transaksi_id ";
 
     private static final String ORDER_STATUS =
             "ORDER BY CASE a.status WHEN 'MENUNGGU' THEN 1 WHEN 'PROSES' THEN 2 WHEN 'SELESAI' THEN 3 ELSE 4 END, a.waktu_masuk ";
@@ -149,6 +150,7 @@ public class AntrianDao {
         a.setId(rs.getInt("id"));
         int transaksiId = rs.getInt("transaksi_id");
         a.setTransaksiId(rs.wasNull() ? null : transaksiId);
+        a.setKodeTransaksi(rs.getString("kode_transaksi"));
         int layananId = rs.getInt("layanan_id");
         a.setLayananId(rs.wasNull() ? null : layananId);
         a.setLayananNama(rs.getString("layanan_nama"));

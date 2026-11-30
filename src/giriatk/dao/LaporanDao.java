@@ -125,6 +125,36 @@ public class LaporanDao {
         return list;
     }
 
+    /**
+     * Item terlaris lengkap dengan label kategorinya: barang mengikuti
+     * kategori barangnya ("Tanpa Kategori" bila barang tak berkategori),
+     * semua jasa masuk kelompok "Jasa". Terurut qty menurun.
+     */
+    public List<ItemTerlaris> itemTerlarisBerkategori(LocalDate from, LocalDate to, int limit) throws SQLException {
+        String sql = "SELECT i.nama_item, i.tipe, "
+                + "CASE WHEN i.tipe = 'JASA' THEN 'Jasa' ELSE COALESCE(k.nama, 'Tanpa Kategori') END AS kategori, "
+                + "SUM(i.qty) AS qty, COALESCE(SUM(i.subtotal),0) AS omzet, "
+                + "COALESCE(SUM(i.subtotal - i.harga_beli * i.qty),0) AS laba "
+                + "FROM transaksi_item i JOIN transaksi t ON t.id = i.transaksi_id "
+                + "LEFT JOIN barang b ON b.id = i.barang_id LEFT JOIN kategori k ON k.id = b.kategori_id "
+                + "WHERE t.tanggal >= ? AND t.tanggal < ? AND t.status = 'SUKSES' "
+                + "GROUP BY i.nama_item, i.tipe, kategori ORDER BY qty DESC LIMIT " + Math.max(1, limit);
+        List<ItemTerlaris> list = new ArrayList<>();
+        try (Connection conn = Db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setTimestamp(1, start(from));
+            ps.setTimestamp(2, start(to.plusDays(1)));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ItemTerlaris it = new ItemTerlaris(rs.getString("nama_item"), rs.getString("tipe"),
+                            rs.getInt("qty"), nvl(rs.getBigDecimal("omzet")), nvl(rs.getBigDecimal("laba")));
+                    it.setKategori(rs.getString("kategori"));
+                    list.add(it);
+                }
+            }
+        }
+        return list;
+    }
+
     public List<BarisLaporan> rekapPerTipe(LocalDate from, LocalDate to) throws SQLException {
         return rekapKelompok(from, to,
                 "i.tipe", "WHERE t.tanggal >= ? AND t.tanggal < ? AND t.status = 'SUKSES' AND i.tipe IN ('BARANG','JASA')");
