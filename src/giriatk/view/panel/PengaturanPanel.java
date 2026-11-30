@@ -150,6 +150,9 @@ public class PengaturanPanel extends BasePanel {
             chooser.setDialogTitle("Pilih File Logo Toko");
             chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
                     "Gambar (PNG, JPG)", "png", "jpg", "jpeg"));
+            // Tanpa baris ini pilihan "All Files" tetap muncul di chooser,
+            // jadi file PDF dsb. tetap bisa kepilih walau filternya gambar.
+            chooser.setAcceptAllFileFilterUsed(false);
             if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
                 txtLogo.setText(chooser.getSelectedFile().getAbsolutePath());
             }
@@ -383,17 +386,47 @@ public class PengaturanPanel extends BasePanel {
     }
 
     private void simpanProfil() {
+        String logoPath = txtLogo.getText().trim();
+        if (!logoPath.isEmpty() && !fileGambarValid(logoPath)) {
+            Dialogs.peringatan(this, "File logo tidak valid.\n"
+                    + "Logo harus berupa file GAMBAR (PNG/JPG) yang bisa dibaca — "
+                    + "file PDF atau format lain tidak bisa dipakai sebagai logo.");
+            return;
+        }
         Map<String, String> data = new LinkedHashMap<>();
         data.put("nama_toko", txtNama.getText().trim());
         data.put("telepon", txtTelepon.getText().trim());
         data.put("alamat", txtAlamat.getText().trim());
         data.put("footer_struk", txtFooter.getText().trim());
-        data.put("logo_path", txtLogo.getText().trim());
+        data.put("logo_path", logoPath);
         try {
             dao.simpanSemua(data);
             Dialogs.info(this, "Profil toko berhasil diperbarui.");
         } catch (Exception ex) {
             Dialogs.error(this, "Gagal menyimpan profil: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Logo sah hanya bila: file-nya ada, ekstensinya gambar (png/jpg/jpeg),
+     * DAN isinya benar-benar bisa dibaca sebagai gambar — pemeriksaan isi
+     * ini menangkap PDF yang ekstensinya diganti paksa jadi .png.
+     * (Kolom path logo bisa diketik manual, jadi filter JFileChooser saja
+     * tidak cukup.)
+     */
+    private static boolean fileGambarValid(String path) {
+        java.io.File f = new java.io.File(path);
+        if (!f.isFile()) {
+            return false;
+        }
+        String nama = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (!(nama.endsWith(".png") || nama.endsWith(".jpg") || nama.endsWith(".jpeg"))) {
+            return false;
+        }
+        try {
+            return javax.imageio.ImageIO.read(f) != null;
+        } catch (Exception ex) {
+            return false;
         }
     }
 
