@@ -9,7 +9,6 @@ import giriatk.util.Fmt;
 import giriatk.util.Icons;
 import giriatk.util.Theme;
 import giriatk.util.UiKit;
-import giriatk.view.component.AksiIkon;
 import giriatk.view.dialog.AntrianDialog;
 
 import javax.swing.BorderFactory;
@@ -150,8 +149,8 @@ public class AntrianPanel extends BasePanel {
         table.getColumnModel().getColumn(3).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
         table.getColumnModel().getColumn(4).setCellRenderer(new RendererBaris(SwingConstants.LEFT, false));
         table.getColumnModel().getColumn(KOLOM_STATUS).setCellRenderer(new UiKit.BadgeRenderer());
-        AksiIkon.pasang(table, KOLOM_UBAH, Icons.Name.EDIT, Theme.MUTED);
-        AksiIkon.pasang(table, KOLOM_HAPUS, Icons.Name.TRASH, Theme.DANGER);
+        pasangRendererAksi(KOLOM_UBAH, Icons.Name.EDIT, Theme.INK_SOFT);
+        pasangRendererAksi(KOLOM_HAPUS, Icons.Name.TRASH, Theme.DANGER);
 
         JComboBox<StatusAntrian> combo = new JComboBox<>(StatusAntrian.values());
         combo.setFont(Theme.text(Font.PLAIN, 13));
@@ -362,6 +361,53 @@ public class AntrianPanel extends BasePanel {
 
     private String namaTampil(String nama) {
         return nama == null || nama.isBlank() ? "Umum" : nama;
+    }
+
+    private void pasangRendererAksi(int kolom, Icons.Name ikon, Color warna) {
+        table.getColumnModel().getColumn(kolom).setCellRenderer(rendererAksi(ikon, warna));
+        table.getColumnModel().getColumn(kolom).setMinWidth(46);
+        table.getColumnModel().getColumn(kolom).setMaxWidth(54);
+        table.getColumnModel().getColumn(kolom).setPreferredWidth(50);
+    }
+
+    /**
+     * Ikon aksi (ubah/hapus) digambar lebih besar dan jelas (19px) —
+     * dan TIDAK digambar sama sekali di baris induk grup, supaya baris
+     * induk bersih (klik di situ untuk buka/ciut, bukan untuk mengedit).
+     */
+    private DefaultTableCellRenderer rendererAksi(Icons.Name ikon, Color warna) {
+        return new DefaultTableCellRenderer() {
+            private boolean sembunyikan = false;
+
+            private final JPanel sel = new JPanel() {
+                @Override
+                protected void paintComponent(java.awt.Graphics g) {
+                    super.paintComponent(g);
+                    if (sembunyikan) {
+                        return;
+                    }
+                    java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                            java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    int ukuran = 19;
+                    g2.translate((getWidth() - ukuran) / 2, (getHeight() - ukuran) / 2);
+                    Icons.paint(g2, ikon, ukuran, warna);
+                    g2.dispose();
+                }
+            };
+
+            {
+                sel.setOpaque(false);
+            }
+
+            @Override
+            public Component getTableCellRendererComponent(javax.swing.JTable table, Object value,
+                    boolean isSelected, boolean hasFocus, int row, int column) {
+                int modelRow = row < 0 ? -1 : table.convertRowIndexToModel(row);
+                sembunyikan = modelRow >= 0 && modelRow < baris.size() && baris.get(modelRow).header();
+                return sel;
+            }
+        };
     }
 
     /** Renderer yang menebalkan + meninting baris induk grup. */
