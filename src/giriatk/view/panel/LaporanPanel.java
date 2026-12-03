@@ -59,6 +59,8 @@ public class LaporanPanel extends BasePanel {
     private LocalDate rekapTo = LocalDate.now();
 
     private final JLabel lblPeriode = new JLabel();
+    private final JLabel lblInfoRekapItem = labelInfoPeriode();
+    private final JLabel lblInfoTerlaris = labelInfoPeriode();
     private final JLabel lblOmzet = nilai();
     private final JLabel lblLaba = nilai();
     private final JLabel lblTransaksi = nilai();
@@ -117,6 +119,22 @@ public class LaporanPanel extends BasePanel {
         scroll.getVerticalScrollBar().setUnitIncrement(18);
 
         add(scroll, BorderLayout.CENTER);
+    }
+
+    private static JLabel labelInfoPeriode() {
+        JLabel label = new JLabel("-");
+        label.setFont(Theme.mono(Font.BOLD, 11));
+        label.setForeground(Theme.INK_SOFT);
+        label.setBorder(BorderFactory.createEmptyBorder(0, 2, 8, 2));
+        return label;
+    }
+
+    private static JPanel tabDenganInfo(JLabel info, JScrollPane isi) {
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setOpaque(false);
+        wrap.add(info, BorderLayout.NORTH);
+        wrap.add(isi, BorderLayout.CENTER);
+        return wrap;
     }
 
     private static JLabel nilai() {
@@ -288,14 +306,14 @@ public class LaporanPanel extends BasePanel {
         tabs.addTab("harian", "Rekap Transaksi", tableScroll(modelRekap,
                 new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.RIGHT, SwingConstants.RIGHT},
                 "Belum ada transaksi", "Belum ada transaksi tercatat pada periode ini."));
-        tabs.addTab("rekap", "Rekap Item", tableScroll(modelRekapItem,
+        tabs.addTab("rekap", "Rekap Item", tabDenganInfo(lblInfoRekapItem, tableScroll(modelRekapItem,
                 new int[]{SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.CENTER,
                     SwingConstants.RIGHT, SwingConstants.RIGHT},
-                "Belum ada data penjualan", "Rekap semua item yang terjual tampil di sini, diurutkan dari yang paling laris."));
-        tabs.addTab("terlaris", "Item Terlaris", tableScroll(modelTerlaris,
+                "Belum ada data penjualan", "Rekap semua item yang terjual tampil di sini, diurutkan dari yang paling laris.")));
+        tabs.addTab("terlaris", "Item Terlaris", tabDenganInfo(lblInfoTerlaris, tableScroll(modelTerlaris,
                 new int[]{SwingConstants.LEFT, SwingConstants.LEFT, SwingConstants.CENTER,
                     SwingConstants.RIGHT, SwingConstants.RIGHT},
-                "Belum ada data penjualan", "Item terlaris per kategori akan dihitung berdasarkan kuantitas transaksi."));
+                "Belum ada data penjualan", "Item terlaris per kategori akan dihitung berdasarkan kuantitas transaksi.")));
         tabs.addTab("kategori", "Rekap Kategori", tableScroll(modelKategori,
                 new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.RIGHT, SwingConstants.RIGHT},
                 "Belum ada data kategori", "Rekap penjualan barang dikelompokkan per kategori."));
@@ -410,6 +428,29 @@ public class LaporanPanel extends BasePanel {
         }
     }
 
+    /**
+     * Rentang data yang benar-benar dipakai query tab item/kategori/
+     * transaksi: sama dengan rentang filter, tapi ujungnya dipotong di
+     * hari ini — data masa depan memang belum ada, dan label periode di
+     * tab harus persis sama dengan rentang ini supaya jelas bedanya
+     * Harian (satu hari) vs Bulanan (satu bulan s.d. hari ini).
+     */
+    private LocalDate toData() {
+        LocalDate hariIni = LocalDate.now();
+        return to.isAfter(hariIni) ? hariIni : to;
+    }
+
+    private String teksRentangData() {
+        LocalDate akhir = toData();
+        if (akhir.isBefore(from)) {
+            return Fmt.tanggal(from) + " – " + Fmt.tanggal(to);
+        }
+        if (from.equals(akhir)) {
+            return Fmt.tanggal(from);
+        }
+        return Fmt.tanggal(from) + " – " + Fmt.tanggal(akhir);
+    }
+
     private void reload() {
         hitungRentang();
         try {
@@ -459,10 +500,18 @@ public class LaporanPanel extends BasePanel {
                 });
             }
 
-            dataTerlaris = laporanDao.itemTerlarisBerkategori(from, to, 500);
+            dataTerlaris = laporanDao.itemTerlarisBerkategori(from, toData(), 500);
             isiTabelTerlaris();
 
-            List<BarisLaporan> kategori = laporanDao.rekapPerKategori(from, to);
+            int totalQty = 0;
+            for (ItemTerlaris it : dataTerlaris) {
+                totalQty += it.getQty();
+            }
+            String infoPeriode = "Periode: " + teksRentangData();
+            lblInfoRekapItem.setText(infoPeriode + "  •  Total " + totalQty + " item terjual");
+            lblInfoTerlaris.setText(infoPeriode + "  •  Juara per kategori dari total " + totalQty + " item terjual");
+
+            List<BarisLaporan> kategori = laporanDao.rekapPerKategori(from, toData());
             modelKategori.setRowCount(0);
             for (BarisLaporan k : kategori) {
                 modelKategori.addRow(new Object[]{
@@ -473,7 +522,7 @@ public class LaporanPanel extends BasePanel {
                 });
             }
 
-            List<Transaksi> daftar = transaksiDao.findRange(from, to, 500);
+            List<Transaksi> daftar = transaksiDao.findRange(from, toData(), 500);
             modelTransaksi.setRowCount(0);
             for (Transaksi t : daftar) {
                 modelTransaksi.addRow(new Object[]{
