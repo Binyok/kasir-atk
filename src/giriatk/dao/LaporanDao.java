@@ -105,6 +105,84 @@ public class LaporanDao {
         return hasil;
     }
 
+    /**
+     * Kelompokkan deret harian (label = tanggal ISO, terurut) menjadi baris
+     * per minggu. Minggu dimulai Senin; label baris = tanggal pertama bucket
+     * di dalam deret (bucket pertama bisa mulai di tengah minggu bila
+     * rentangnya memang mulai di tengah minggu).
+     */
+    public static List<BarisLaporan> kelompokkanPerMinggu(List<BarisLaporan> harian) {
+        List<BarisLaporan> hasil = new ArrayList<>();
+        LocalDate seninBucket = null;
+        String labelBucket = null;
+        int jml = 0;
+        BigDecimal omzet = BigDecimal.ZERO;
+        BigDecimal laba = BigDecimal.ZERO;
+        for (BarisLaporan b : harian) {
+            LocalDate tgl;
+            try {
+                tgl = LocalDate.parse(b.getLabel());
+            } catch (Exception ex) {
+                continue;
+            }
+            LocalDate senin = tgl.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+            if (seninBucket == null || !senin.equals(seninBucket)) {
+                if (labelBucket != null) {
+                    hasil.add(new BarisLaporan(labelBucket, jml, omzet, laba));
+                }
+                seninBucket = senin;
+                labelBucket = b.getLabel();
+                jml = 0;
+                omzet = BigDecimal.ZERO;
+                laba = BigDecimal.ZERO;
+            }
+            jml += b.getJumlahTransaksi();
+            omzet = omzet.add(b.getOmzet());
+            laba = laba.add(b.getLaba());
+        }
+        if (labelBucket != null) {
+            hasil.add(new BarisLaporan(labelBucket, jml, omzet, laba));
+        }
+        return hasil;
+    }
+
+    /**
+     * Kelompokkan deret harian (label = tanggal ISO, terurut) menjadi baris
+     * per bulan. Label baris = tanggal 1 pada bulannya.
+     */
+    public static List<BarisLaporan> kelompokkanPerBulan(List<BarisLaporan> harian) {
+        List<BarisLaporan> hasil = new ArrayList<>();
+        java.time.YearMonth bulanBucket = null;
+        int jml = 0;
+        BigDecimal omzet = BigDecimal.ZERO;
+        BigDecimal laba = BigDecimal.ZERO;
+        for (BarisLaporan b : harian) {
+            LocalDate tgl;
+            try {
+                tgl = LocalDate.parse(b.getLabel());
+            } catch (Exception ex) {
+                continue;
+            }
+            java.time.YearMonth ym = java.time.YearMonth.from(tgl);
+            if (bulanBucket == null || !ym.equals(bulanBucket)) {
+                if (bulanBucket != null) {
+                    hasil.add(new BarisLaporan(bulanBucket.atDay(1).toString(), jml, omzet, laba));
+                }
+                bulanBucket = ym;
+                jml = 0;
+                omzet = BigDecimal.ZERO;
+                laba = BigDecimal.ZERO;
+            }
+            jml += b.getJumlahTransaksi();
+            omzet = omzet.add(b.getOmzet());
+            laba = laba.add(b.getLaba());
+        }
+        if (bulanBucket != null) {
+            hasil.add(new BarisLaporan(bulanBucket.atDay(1).toString(), jml, omzet, laba));
+        }
+        return hasil;
+    }
+
     public List<ItemTerlaris> itemTerlaris(LocalDate from, LocalDate to, int limit) throws SQLException {
         String sql = "SELECT i.nama_item, i.tipe, SUM(i.qty) AS qty, COALESCE(SUM(i.subtotal),0) AS omzet, "
                 + "COALESCE(SUM(i.subtotal - i.harga_beli * i.qty),0) AS laba "

@@ -67,7 +67,7 @@ public class LaporanPanel extends BasePanel {
     private final JTextField txtSampai = UiKit.textField("yyyy-MM-dd");
     private final JPanel kustomRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 
-    private final DefaultTableModel modelHarian = nonEditable("Tanggal", "Transaksi", "Omzet Bruto", "Laba Bersih");
+    private final DefaultTableModel modelRekap = nonEditable("Periode", "Transaksi", "Omzet Bruto", "Laba Bersih");
     private final DefaultTableModel modelTerlaris = nonEditable("Kategori", "Nama Produk / Item", "Qty Terjual", "Total Omzet", "Estimasi Laba");
     private final DefaultTableModel modelRekapItem = nonEditable("Kategori", "Nama Produk / Item", "Qty Terjual", "Total Omzet", "Estimasi Laba");
     private List<ItemTerlaris> dataTerlaris = new java.util.ArrayList<>();
@@ -283,7 +283,7 @@ public class LaporanPanel extends BasePanel {
 
     private JPanel buildTabs() {
         SegmentedTabs tabs = new SegmentedTabs();
-        tabs.addTab("harian", "Rekap Harian", tableScroll(modelHarian,
+        tabs.addTab("harian", "Rekap Transaksi", tableScroll(modelRekap,
                 new int[]{SwingConstants.LEFT, SwingConstants.CENTER, SwingConstants.RIGHT, SwingConstants.RIGHT},
                 "Belum ada transaksi", "Belum ada transaksi tercatat pada periode ini."));
         tabs.addTab("rekap", "Rekap Item", tableScroll(modelRekapItem,
@@ -354,13 +354,11 @@ public class LaporanPanel extends BasePanel {
     private void geser(int arah) {
         switch (periode) {
             case HARIAN:
-                anchor = anchor.plusDays(arah);
-                break;
             case MINGGUAN:
-                anchor = anchor.plusWeeks(arah);
+                anchor = anchor.plusMonths(arah);
                 break;
             case BULANAN:
-                anchor = anchor.plusMonths(arah);
+                anchor = anchor.plusYears(arah);
                 break;
             case KUSTOM:
                 break;
@@ -371,19 +369,17 @@ public class LaporanPanel extends BasePanel {
     private void hitungRentang() {
         switch (periode) {
             case HARIAN:
-                from = anchor;
-                to = anchor;
-                lblPeriode.setText(Fmt.tanggal(anchor));
-                break;
             case MINGGUAN:
-                from = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-                to = anchor.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
-                lblPeriode.setText(Fmt.tanggal(from) + "  –  " + Fmt.tanggal(to));
-                break;
-            case BULANAN:
+                // Rentang sebulan penuh: Harian merinci per hari, Mingguan per minggu.
                 from = anchor.withDayOfMonth(1);
                 to = anchor.withDayOfMonth(anchor.lengthOfMonth());
                 lblPeriode.setText(BULAN.format(anchor));
+                break;
+            case BULANAN:
+                // Rentang setahun penuh: Bulanan merinci per bulan.
+                from = anchor.withDayOfYear(1);
+                to = anchor.withDayOfYear(anchor.lengthOfYear());
+                lblPeriode.setText(String.valueOf(anchor.getYear()));
                 break;
             case KUSTOM:
                 applyKustom();
@@ -412,12 +408,19 @@ public class LaporanPanel extends BasePanel {
         hitungRentang();
         try {
             List<BarisLaporan> harian = laporanDao.omzetPerHariLengkap(from, to);
-            chart.setData(harian);
+            // Tab Rekap Transaksi mengikuti mode periode: Harian/Kustom per hari,
+            // Mingguan per minggu, Bulanan per bulan. Grafik memakai deret yang sama.
+            List<BarisLaporan> rekap = switch (periode) {
+                case MINGGUAN -> LaporanDao.kelompokkanPerMinggu(harian);
+                case BULANAN -> LaporanDao.kelompokkanPerBulan(harian);
+                default -> harian;
+            };
+            chart.setData(rekap);
 
-            modelHarian.setRowCount(0);
-            for (BarisLaporan b : harian) {
-                modelHarian.addRow(new Object[]{
-                    Fmt.tanggal(LocalDate.parse(b.getLabel())),
+            modelRekap.setRowCount(0);
+            for (BarisLaporan b : rekap) {
+                modelRekap.addRow(new Object[]{
+                    labelRekap(b),
                     b.getJumlahTransaksi(),
                     Fmt.rupiah(b.getOmzet()),
                     Fmt.rupiah(b.getLaba())
@@ -468,6 +471,25 @@ public class LaporanPanel extends BasePanel {
         }
     }
 
+    /** Label baris rekap sesuai mode: tanggal, rentang minggu, atau nama bulan. */
+    private String labelRekap(BarisLaporan b) {
+        LocalDate mulai = LocalDate.parse(b.getLabel());
+        switch (periode) {
+            case MINGGUAN: {
+                LocalDate senin = mulai.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                LocalDate akhir = senin.plusDays(6);
+                if (akhir.isAfter(to)) {
+                    akhir = to;
+                }
+                return Fmt.tanggal(mulai) + " – " + Fmt.tanggal(akhir);
+            }
+            case BULANAN:
+                return BULAN.format(mulai);
+            default:
+                return Fmt.tanggal(mulai);
+        }
+    }
+
     private void eksporPdf() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Simpan Laporan PDF");
@@ -490,12 +512,12 @@ public class LaporanPanel extends BasePanel {
             pdf.row("Jumlah Transaksi", "Nota Diterbitkan", lblTransaksi.getText() + " transaksi");
             pdf.row("Rata-rata Transaksi", "Per Belanja Pelanggan", lblRata.getText());
 
-            pdf.section("--- REKAP HARIAN PERIODE ---");
-            for (int i = 0; i < modelHarian.getRowCount(); i++) {
+            pdf.section("--- REKAP TRANSAKSI PERIODE ---");
+            for (int i = 0; i < modelRekap.getRowCount(); i++) {
                 pdf.row(
-                    String.valueOf(modelHarian.getValueAt(i, 0)),
-                    modelHarian.getValueAt(i, 1) + " trx",
-                    "Omzet: " + modelHarian.getValueAt(i, 2)
+                    String.valueOf(modelRekap.getValueAt(i, 0)),
+                    modelRekap.getValueAt(i, 1) + " trx",
+                    "Omzet: " + modelRekap.getValueAt(i, 2)
                 );
             }
 
