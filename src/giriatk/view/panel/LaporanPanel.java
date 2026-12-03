@@ -55,6 +55,8 @@ public class LaporanPanel extends BasePanel {
     private LocalDate anchor = LocalDate.now();
     private LocalDate from = LocalDate.now();
     private LocalDate to = LocalDate.now();
+    /** Akhir rentang konteks tab Rekap Transaksi (untuk label minggu terakhir). */
+    private LocalDate rekapTo = LocalDate.now();
 
     private final JLabel lblPeriode = new JLabel();
     private final JLabel lblOmzet = nilai();
@@ -354,11 +356,13 @@ public class LaporanPanel extends BasePanel {
     private void geser(int arah) {
         switch (periode) {
             case HARIAN:
+                anchor = anchor.plusDays(arah);
+                break;
             case MINGGUAN:
-                anchor = anchor.plusMonths(arah);
+                anchor = anchor.plusWeeks(arah);
                 break;
             case BULANAN:
-                anchor = anchor.plusYears(arah);
+                anchor = anchor.plusMonths(arah);
                 break;
             case KUSTOM:
                 break;
@@ -369,17 +373,19 @@ public class LaporanPanel extends BasePanel {
     private void hitungRentang() {
         switch (periode) {
             case HARIAN:
+                from = anchor;
+                to = anchor;
+                lblPeriode.setText(Fmt.tanggal(anchor));
+                break;
             case MINGGUAN:
-                // Rentang sebulan penuh: Harian merinci per hari, Mingguan per minggu.
+                from = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                to = anchor.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+                lblPeriode.setText(Fmt.tanggal(from) + "  –  " + Fmt.tanggal(to));
+                break;
+            case BULANAN:
                 from = anchor.withDayOfMonth(1);
                 to = anchor.withDayOfMonth(anchor.lengthOfMonth());
                 lblPeriode.setText(BULAN.format(anchor));
-                break;
-            case BULANAN:
-                // Rentang setahun penuh: Bulanan merinci per bulan.
-                from = anchor.withDayOfYear(1);
-                to = anchor.withDayOfYear(anchor.lengthOfYear());
-                lblPeriode.setText(String.valueOf(anchor.getYear()));
                 break;
             case KUSTOM:
                 applyKustom();
@@ -407,15 +413,41 @@ public class LaporanPanel extends BasePanel {
     private void reload() {
         hitungRentang();
         try {
-            List<BarisLaporan> harian = laporanDao.omzetPerHariLengkap(from, to);
-            // Tab Rekap Transaksi mengikuti mode periode: Harian/Kustom per hari,
-            // Mingguan per minggu, Bulanan per bulan. Grafik memakai deret yang sama.
+            // Filter periode berlaku untuk KPI, grafik, dan tab item/kategori/
+            // transaksi. Tanggal masa depan tidak ditampilkan.
+            List<BarisLaporan> harian = LaporanDao.batasiSampai(
+                    laporanDao.omzetPerHariLengkap(from, to), LocalDate.now());
+            chart.setData(harian);
+
+            // Tab Rekap Transaksi adalah tinjauan riwayat di sekitar periode
+            // terpilih: Harian & Mingguan melihat sebulan (per hari / per
+            // minggu), Bulanan melihat setahun (per bulan), Kustom mengikuti
+            // rentang filternya. Bucket masa depan tidak ditampilkan.
+            LocalDate ctxFrom;
+            LocalDate ctxTo;
+            switch (periode) {
+                case HARIAN, MINGGUAN -> {
+                    ctxFrom = anchor.withDayOfMonth(1);
+                    ctxTo = anchor.withDayOfMonth(anchor.lengthOfMonth());
+                }
+                case BULANAN -> {
+                    ctxFrom = anchor.withDayOfYear(1);
+                    ctxTo = anchor.withDayOfYear(anchor.lengthOfYear());
+                }
+                default -> {
+                    ctxFrom = from;
+                    ctxTo = to;
+                }
+            }
+            rekapTo = ctxTo;
+            List<BarisLaporan> deretRekap = (ctxFrom.equals(from) && ctxTo.equals(to))
+                    ? harian
+                    : LaporanDao.batasiSampai(laporanDao.omzetPerHariLengkap(ctxFrom, ctxTo), LocalDate.now());
             List<BarisLaporan> rekap = switch (periode) {
-                case MINGGUAN -> LaporanDao.kelompokkanPerMinggu(harian);
-                case BULANAN -> LaporanDao.kelompokkanPerBulan(harian);
-                default -> harian;
+                case MINGGUAN -> LaporanDao.kelompokkanPerMinggu(deretRekap);
+                case BULANAN -> LaporanDao.kelompokkanPerBulan(deretRekap);
+                default -> deretRekap;
             };
-            chart.setData(rekap);
 
             modelRekap.setRowCount(0);
             for (BarisLaporan b : rekap) {
@@ -478,8 +510,8 @@ public class LaporanPanel extends BasePanel {
             case MINGGUAN: {
                 LocalDate senin = mulai.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
                 LocalDate akhir = senin.plusDays(6);
-                if (akhir.isAfter(to)) {
-                    akhir = to;
+                if (akhir.isAfter(rekapTo)) {
+                    akhir = rekapTo;
                 }
                 return Fmt.tanggal(mulai) + " – " + Fmt.tanggal(akhir);
             }

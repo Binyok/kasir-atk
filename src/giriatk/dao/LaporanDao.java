@@ -239,10 +239,27 @@ public class LaporanDao {
     }
 
     public List<BarisLaporan> rekapPerKategori(LocalDate from, LocalDate to) throws SQLException {
+        // Jasa ikut tampil sebagai satu kelompok "Jasa", sejajar dengan
+        // kategori barang (sama seperti pengelompokan di Item Terlaris).
         return rekapKelompok(from, to,
-                "COALESCE(k.nama, 'Tanpa Kategori')",
+                "CASE WHEN i.tipe = 'JASA' THEN 'Jasa' ELSE COALESCE(k.nama, 'Tanpa Kategori') END",
                 "LEFT JOIN barang b ON b.id = i.barang_id LEFT JOIN kategori k ON k.id = b.kategori_id "
-                + "WHERE t.tanggal >= ? AND t.tanggal < ? AND t.status = 'SUKSES' AND i.tipe = 'BARANG'");
+                + "WHERE t.tanggal >= ? AND t.tanggal < ? AND t.status = 'SUKSES' AND i.tipe IN ('BARANG','JASA')");
+    }
+
+    /** Buang baris-baris bertanggal setelah batas (mis. hari ini) dari deret harian. */
+    public static List<BarisLaporan> batasiSampai(List<BarisLaporan> deret, LocalDate batas) {
+        List<BarisLaporan> hasil = new ArrayList<>();
+        for (BarisLaporan b : deret) {
+            try {
+                if (!LocalDate.parse(b.getLabel()).isAfter(batas)) {
+                    hasil.add(b);
+                }
+            } catch (Exception ex) {
+                hasil.add(b);
+            }
+        }
+        return hasil;
     }
 
     private List<BarisLaporan> rekapKelompok(LocalDate from, LocalDate to, String groupExpr, String whereAndJoin)
